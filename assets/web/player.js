@@ -6764,10 +6764,82 @@ function scraySleepTapGuides(afterMs) {
     }
 }
 
+// ---- MPFS: the controls stay up (native 15.218) ----------------------------
+// In MPFS (TikTok mode folded in) the controls - bar, progress bar, circles -
+// stay showing instead of hiding on the timer. One tap on the picture puts
+// them away (a double tap still seeks and leaves them alone), and they come
+// back by the usual rule: a touch that starts where they are (the bar or the
+// progress bar). Back up, they stay up again. Pause still raises them. Each
+// new MPFS session starts with them up.
+// ⚙️ MPFS_TAP_HIDE_WAIT_MS - how long a single tap waits to be sure it isn't
+// the first of a double tap (handleDoubleTap's window is 300ms).
+const MPFS_TAP_HIDE_WAIT_MS = 320;
+const MPFS_TAP_MAX_PX = 10;
+const MPFS_TAP_MAX_MS = 350;
+let mpfsControlsPinned = true;       // MPFS: the controls stay up until a single tap on the picture
+let mpfsControlsHiding = false;      // our own hide is going through toggleControls
+let mpfsTapStart = null, mpfsTapT = 0;
+
+function scrayMpfsControlsMode() {
+    const p = window.plyrPlayer;
+    const on = !!(p && p.touch) && scrayIsMpfsNow();
+    if (!on) mpfsControlsPinned = true;   // the next MPFS starts with them up
+    scrayMpfsCtlClass(on && !mpfsControlsPinned);
+    return on;
+}
+// body.scray-mpfs-ctl-off: MPFS with the controls put away. style.css then doesn't hold them up while a video
+// loads (the loading hold's rules), so a swipe doesn't flash them back. Written only when it flips.
+function scrayMpfsCtlClass(off) {
+    if (document.body.classList.contains('scray-mpfs-ctl-off') !== off) document.body.classList.toggle('scray-mpfs-ctl-off', off);
+}
+
+/** One tap on the picture in MPFS: the controls go, and stay gone until the control area is touched. */
+function scrayMpfsHideControls() {
+    const player = window.plyrPlayer;
+    if (!player || !scrayMpfsControlsMode()) return;
+    mpfsControlsPinned = false;
+    scrayMpfsCtlClass(true);
+    scrayControlsHeldUntil = 0;
+    if (player.timers) clearTimeout(player.timers.controls);
+    mpfsControlsHiding = true;
+    try { player.toggleControls(false); } catch (err) { /* hidden by the class below */ }
+    mpfsControlsHiding = false;
+    document.querySelector('.plyr')?.classList.add('plyr--hide-controls');
+}
+
+document.addEventListener('touchstart', (e) => {
+    clearTimeout(mpfsTapT);                  // a second touch: a double tap or a gesture, not a single tap
+    mpfsTapStart = null;
+    if (!e.touches || e.touches.length !== 1 || !scrayMpfsControlsMode()) return;
+    const t = e.touches[0], target = e.target;
+    const plyr = document.querySelector('.plyr');
+    if (!plyr || !plyr.contains(target)) return;
+    if (target.closest && target.closest('button, a, input, select, textarea, .plyr__controls, #permanentProgressBar, ' +
+        '.plyr-frame-step-group, .fls-video-title, #floatingTagPillsBar, #plyr-zoom-badge')) return;
+    if (scrayPointInControlArea(t.clientX, t.clientY)) return;
+    mpfsTapStart = { x: t.clientX, y: t.clientY, at: Date.now() };
+}, { capture: true, passive: true });
+document.addEventListener('touchmove', (e) => {
+    if (!mpfsTapStart || !e.touches || !e.touches[0]) return;
+    const t = e.touches[0];
+    if (Math.abs(t.clientX - mpfsTapStart.x) > MPFS_TAP_MAX_PX || Math.abs(t.clientY - mpfsTapStart.y) > MPFS_TAP_MAX_PX) mpfsTapStart = null;
+}, { capture: true, passive: true });
+document.addEventListener('touchend', (e) => {
+    const st = mpfsTapStart;
+    mpfsTapStart = null;
+    if (!st || (e.touches && e.touches.length) || Date.now() - st.at > MPFS_TAP_MAX_MS) return;
+    if (window.scrayZoomBlocksGestures && window.scrayZoomBlocksGestures()) return;
+    if (document.body.classList.contains('scray-scrubbing') || document.body.classList.contains('scray-mpfs-swiping')) return;
+    clearTimeout(mpfsTapT);
+    mpfsTapT = setTimeout(scrayMpfsHideControls, MPFS_TAP_HIDE_WAIT_MS);
+}, { capture: true, passive: true });
+document.addEventListener('touchcancel', () => { mpfsTapStart = null; }, { capture: true, passive: true });
+
 /** Raise the bar for a control-area touch, and hide it again on Plyr's timing. */
 function scrayRaiseControlsForTouch() {
     const player = window.plyrPlayer;
     if (!player) return;
+    if (scrayMpfsControlsMode()) { mpfsControlsPinned = true; scrayMpfsCtlClass(false); }   // 15.218: back up, and staying up
     // A little under the timers below, so Plyr's own 3s hide and ours both get
     // past it.
     scrayControlsHeldUntil = Date.now() + SCRAY_CONTROLS_HIDE_MS - 150;
@@ -6980,6 +7052,15 @@ function scrayInstallControlsPolicy(player) {
         const hidden = container.classList.contains('plyr--hide-controls');
         const show = toggle === undefined ? hidden : Boolean(toggle);
         const railUp = !!document.getElementById(window.SCRAY_RAIL_ID || 'bookmarkTooltipRail');
+        // 15.218 MPFS: up until a single tap puts them away (only that hide gets through), and once away,
+        // only a control-area touch or a pause brings them back - not a loading video or Plyr's own raises.
+        if (scrayMpfsControlsMode()) {
+            if (!show && mpfsControlsPinned && !mpfsControlsHiding) {
+                if (player.timers) clearTimeout(player.timers.controls);
+                return true;
+            }
+            if (show && hidden && !mpfsControlsPinned && !player.paused && !railUp && !scrayGestureInControls) return false;
+        }
         if (!show) {
             if (hidden) return plyrToggle(toggle);
             // The tooltip rail is inside the bar - hiding the bar takes it too.
@@ -7023,6 +7104,7 @@ function scrayInstallControlsPolicy(player) {
 function scrayArmControlsHide(player) {
     if (!player || !player.timers) return;
     clearTimeout(player.timers.controls);
+    if (mpfsControlsPinned && scrayMpfsControlsMode()) return;   // 15.218: MPFS keeps them up
     player.timers.controls = setTimeout(() => {
         if (player.paused) return;   // paused means the bar is wanted
         try { player.toggleControls(false); } catch (err) {}
@@ -8620,6 +8702,8 @@ const VIDEO_LOAD_HOLD_MAX_MS = 90000;
 let videoLoadHoldTimer = null;
 
 function scrayShowControlsNow() {
+    // 15.218: MPFS with the controls put away by a tap - a new video loading doesn't bring them back.
+    if (!mpfsControlsPinned && scrayMpfsControlsMode() && !window.plyrPlayer?.paused) return;
     document.querySelector('.plyr')?.classList.remove('plyr--hide-controls');
     try { window.plyrPlayer?.toggleControls?.(true); } catch (e) {}
 }
@@ -11002,6 +11086,8 @@ function beginFullscreenReload() {
             mask.style.zIndex = '2147483000';   // root stacking context, above the page
             // The overlay has to travel with it - see promoteLoadingOverlay.
             promoteLoadingOverlay();
+            // native 15.218: no "Loading…" card in the middle for MPFS swipes - it showed over the preview.
+            document.body.classList.add('scray-no-loading-card');
         }
         host.appendChild(mask);
     }
@@ -11019,6 +11105,7 @@ function endFullscreenReload() {
 
     document.getElementById('fullscreenReloadMask')?.remove();
     restoreLoadingOverlay();
+    document.body.classList.remove('scray-no-loading-card');
 
     // If fullscreen genuinely didn't come back (load failed, user bailed),
     // run the teardown we skipped - otherwise the page is stuck in a

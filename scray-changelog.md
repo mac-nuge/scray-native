@@ -4,6 +4,17 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### native 15.214 — test: MPFS swipe slide, shorter bar, scrub readout left
+<!-- 2026-12-03T20:27Z -->
+- **Asked:** after 15.213, three more changes. Make MPFS swipes physically move the video, as TikTok mode did. Bring the progress bar in further, trimming 10% of its length off each end. Move the scrub time and % readout to the left so it doesn't cover the clock.
+- **Swipe slide (`player.js`, `setupMpfsSwipeExit`):** the picture (`.plyr__video-wrapper`, moved with a transform) now follows the finger up or down. Past 70px, or a quick flick of at least 25px, it carries on off the screen and the move happens. The next video starts a screen below (or the one before, a screen above) and slides into place as the reload mask lifts (`scrayMpfsSlideInIfPending`, called from `endFullscreenReload`). A shorter drag springs back. Sideways drags are still the scrub's, decided after 12px. Up/down is ignored while zoomed in, during the one-finger zoom's tap-then-drag, and in the tail of a pinch. A second finger mid-drag sends the picture back. While it moves, the circles and tap grid (which ride in the wrapper) fade out and the player behind is black. Controls, the bar and the clock stay put.
+  - `scrayMpfsNav` now decides straight away whether there is anywhere to go. In random order with nothing to go back to, the picture springs back with "Nothing before this one" instead of sliding off.
+  - **Not like TikTok mode:** there the next video was already loaded underneath, so both slid together. MPFS has one player, so the next video slides in once it has loaded. On a slow load you see black first. The slide-in is skipped if loading takes over 9s. If no load starts at all, the old picture slides back after about 2s.
+- **Progress bar (`style.css`):** in MPB and MPFS a further 10% of the bar's length now comes off each end (⚙️ `--scray-progress-trim: 0.1`), on top of 15.213's 14px a side, so it is 80% of 15.213's length. It's done on the container's padding, so the timestamp and bookmark labels move in with it.
+- **Scrub readout (`player.js`, `showPlayerFeedback`):** the time and % shown while scrubbing (anywhere-scrub, jog, the bar's drag) now go top-left. Every other message stays top-right by the clock.
+- **Tested:** `node --check`. In jsdom with stubbed players: a short drag springs back and clears; a long up-drag slides off, plays X, then slides the new one in from below and clears; a sideways drag is left alone; a down-drag goes back; a second down-drag with nothing before springs back. Not tried on the phone. How smooth it feels needs the device.
+- **Files:** `assets/web/player.js`, `style.css`, `VERSION`.
+
 ### native 15.213 — test: MPFS swipe nav and toggles, scrub pct, bar inset
 <!-- 2026-12-03T20:17Z -->
 - **Asked:** three player changes in Native. Bring the progress bar in a bit at the ends, more like Picker's. Show % elapsed next to the time while scrubbing. Fold TikTok mode into MPFS: keep MPFS, and add TikTok mode's swipe up / down between videos and its order and orientation toggles.

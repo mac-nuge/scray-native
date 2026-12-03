@@ -8626,24 +8626,44 @@ body.fullscreen-active:not(.fls-peek) #bulkActionBar { display: none !important;
 .scray-cloud-umbrella-image.is-on               { background: #d81b60; border-color: #d81b60; color: #fff; }
 
 /* =========================================
-   ⚙️ PROGRESS BAR BROUGHT IN AT THE ENDS (native 15.213)
-   MPB and MPFS: the bar stops further short of the screen's edges, more like
-   Picker's, so its ends sit clear of the phone's rounded corners. The extra
-   goes on the container's side padding, so the timestamp above (lined up
-   with the bar's start) and the bookmark labels below come in with it.
-   ⚙️ --scray-progress-side-extra: how much further in, each side. FLS keeps
-   its own inline inset (PROGRESS_BAR_FLS_INSET_PX in player.js).
+   ⚙️ PROGRESS BAR BROUGHT IN AT THE ENDS (native 15.213; 15.214 further)
+   MPB and MPFS: the bar stops well short of the screen's edges, clear of the
+   phone's rounded corners. 15.213 added 14px a side; 15.214 then trims a
+   further 10% of the bar's length off each end, so it is 80% of what 15.213
+   drew. Done on the container's side padding (a % there is of the screen's
+   width), so the timestamp above (lined up with the bar's start) and the
+   bookmark labels below come in with it. FLS keeps its own inline inset
+   (PROGRESS_BAR_FLS_INSET_PX in player.js).
+   ⚙️ --scray-progress-side-extra: fixed extra each side.
+   ⚙️ --scray-progress-trim: the share of the bar's length cut off each end.
    ========================================= */
 :root {
 --scray-progress-side-extra: 14px;
+--scray-progress-trim: 0.1;
 }
 @media (max-width: 768px) {
 body.portrait-inline:not(.manual-rotate-landscape):not(.portrait-mini):not(.landscape-mini) #permanentProgressBar {
-padding-left: calc(10px + var(--scray-progress-side-extra)) !important;
-padding-right: calc(10px + var(--scray-progress-side-extra)) !important;
+--scray-progress-pad: calc(10px + var(--scray-progress-side-extra));
+padding-left: calc(var(--scray-progress-pad) + (100% - 2 * var(--scray-progress-pad)) * var(--scray-progress-trim)) !important;
+padding-right: calc(var(--scray-progress-pad) + (100% - 2 * var(--scray-progress-pad)) * var(--scray-progress-trim)) !important;
 }
 body.portrait-fullscreen:not(.manual-rotate-landscape) #permanentProgressBar {
-padding-left: calc(20px + var(--scray-progress-side-extra)) !important;
-padding-right: calc(20px + var(--scray-progress-side-extra)) !important;
+--scray-progress-pad: calc(20px + var(--scray-progress-side-extra));
+padding-left: calc(var(--scray-progress-pad) + (100% - 2 * var(--scray-progress-pad)) * var(--scray-progress-trim)) !important;
+padding-right: calc(var(--scray-progress-pad) + (100% - 2 * var(--scray-progress-pad)) * var(--scray-progress-trim)) !important;
 }
+}
+
+/* MPFS swipe (native 15.214): while the picture is being dragged or is sliding
+   to the next video, the circles and the tap grid - which ride in the moving
+   wrapper - fade out, and the player behind is black rather than whatever
+   the page has there. */
+body.scray-mpfs-swiping .plyr-frame-step-group,
+body.scray-mpfs-swiping .fls-tap-guides {
+opacity: 0 !important;
+transition: opacity 0.1s ease;
+}
+body.scray-mpfs-swiping .plyr--fullscreen,
+body.scray-mpfs-swiping .plyr--fullscreen-fallback {
+background: #000 !important;
 }

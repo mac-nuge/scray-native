@@ -2618,7 +2618,7 @@ let jogStartTime = 0;
 let jogMultiplier = JOG_MULT_BOTTOM;
 
 const showScrubFeedback = (newTime) => {
-showPlayerFeedback(scrayScrubStamp(newTime), 'top-left');
+showPlayerFeedback(scrayScrubStamp(newTime), 'scrub');
 };
 
 // Shared bail-out for the pinch-zoom handover. Everything a live scrub owns is
@@ -3012,7 +3012,7 @@ if (jogEligible) {
     const offset = newTime - jogStartTime;
     showPlayerFeedback(
         `${offset >= 0 ? '+' : '−'}${Math.abs(offset).toFixed(2)}s (${jogMultiplier}x)  ${scrayScrubStamp(newTime)}`,
-        'top-left'
+        'scrub'
     );
     return;
 }
@@ -3204,25 +3204,52 @@ function setupMpfsSwipeExit() {
     if (portraitSwipeExitInitialized) return;
     portraitSwipeExitInitialized = true;
 
-    let startX = 0;
-    let startY = 0;
-    let tracking = false;
+    // native 15.214: the picture follows the finger up or down, as TikTok
+    // mode's did. Past the line (or a flick) it carries on off the screen and
+    // the next / previous video slides in from the other side once it is
+    // playing (scrayMpfsSlideInIfPending, from endFullscreenReload). Short of
+    // it, it springs back. The picture is .plyr__video-wrapper, moved with a
+    // transform; the video inside is position:fixed, so the transformed
+    // wrapper carries it along. Controls, the bar and the clock stay put.
+    let startX = 0, startY = 0, lastY = 0, lastT = 0, vY = 0;
+    let tracking = false, decided = false, dragging = false;
 
-    const isMpfs = () =>
-        !!window.plyrPlayer?.fullscreen?.active &&
-        !manualRotationActive &&
-        window.matchMedia('(orientation: portrait)').matches;
+    const isMpfs = scrayIsMpfsNow;
+
+    const endDrag = (dy, commit) => {
+        dragging = false;
+        const el = scrayMpfsWrap();
+        const dir = dy < 0 ? 1 : -1;                 // up = next, down = the one before
+        if (commit && scrayMpfsNav(dir, MPFS_SLIDE_MS)) {
+            scrayMpfsSlideTo(el, dir > 0 ? '-100vh' : '100vh', true);
+            mpfsSlideIn = { dir, until: Date.now() + MPFS_SLIDE_IN_WINDOW_MS };
+            // Nothing loaded after all (the list was empty, say): bring the picture back.
+            setTimeout(() => {
+                if (mpfsSlideIn && !window.fullscreenReloadActive) scrayMpfsSlideInIfPending();
+            }, MPFS_SLIDE_MS + 1800);
+            return;
+        }
+        scrayMpfsSlideTo(el, '0px', true);
+        setTimeout(() => { if (!dragging && !mpfsSlideIn) scrayMpfsSlideClear(); }, MPFS_SLIDE_MS + 30);
+    };
+    const cancelDrag = () => { tracking = false; if (dragging) endDrag(0, false); };
 
     document.addEventListener('touchstart', (e) => {
-        tracking = false;
+        if (dragging) { cancelDrag(); return; }      // a second finger mid-drag: the picture goes back
+        tracking = false; decided = false;
         if (!isMpfs()) return;
         if (e.touches.length !== 1) return;
+        if (mpfsSlideIn) return;                     // still sliding to the next one
 
         // Don't even arm tracking in the tail of a pinch: the last finger of
         // a two-finger gesture can land a fresh single-touch touchstart.
         if (window.scrayZoomBlocksGestures?.()) return;
         // Zoomed, in a pan zone: that touch pans, it doesn't swipe (13.185).
         if (window.scrayPanZoneTouch?.()) return;
+        // Zoomed in: a drag looks around the picture, it doesn't change video.
+        if (zoomScale > 1) return;
+        // Tap-then-drag in the zoom zone is the one-finger zoom's.
+        if (ofzTouch && ofzTouch.armed) return;
 
         const touch = e.touches[0];
         const target = touch.target;
@@ -3236,39 +3263,46 @@ function setupMpfsSwipeExit() {
         if (target?.closest?.('#historyPanel, #basketPanel, #scrayFsPanelBackdrop')) return;
 
         startX = touch.clientX;
-        startY = touch.clientY;
+        startY = lastY = touch.clientY;
+        lastT = Date.now(); vY = 0;
         tracking = true;
+    }, { passive: true });
+
+    document.addEventListener('touchmove', (e) => {
+        if (!tracking) return;
+        if (!e.touches || e.touches.length !== 1 || !isMpfs() ||
+            window.scrayZoomBlocksGestures?.() || (ofzTouch && ofzTouch.mode) ||
+            document.body.classList.contains('scray-scrubbing')) { cancelDrag(); return; }
+        const t = e.touches[0];
+        const dx = t.clientX - startX, dy = t.clientY - startY;
+        if (!decided) {
+            if (Math.max(Math.abs(dx), Math.abs(dy)) < MPFS_SWIPE_DECIDE_PX) return;
+            decided = true;
+            // Sideways is the scrub's (and a paused video's jog): leave it alone.
+            if (Math.abs(dy) < Math.abs(dx) * 1.2) { tracking = false; return; }
+            dragging = true;
+            document.body.classList.add('scray-mpfs-swiping');
+        }
+        const now = Date.now();
+        if (now - lastT >= 8) { vY = (t.clientY - lastY) / (now - lastT); lastY = t.clientY; lastT = now; }   // over 8ms at least, or one quick event reads as a flick
+        scrayMpfsSlideTo(scrayMpfsWrap(), dy + 'px', false);
     }, { passive: true });
 
     document.addEventListener('touchend', (e) => {
         if (!tracking) return;
-        tracking = false;
-
-        // Re-check: something else may have exited fullscreen mid-gesture
-        if (!window.plyrPlayer?.fullscreen?.active) return;
-
-        // Same pinch guard as stopScrub. touchstart only rejects a gesture
-        // that STARTS with two fingers - a second finger landing mid-drag
-        // leaves tracking true, and the pan then lands here as a swipe.
-        if (window.scrayZoomBlocksGestures?.()) return;
         if (e.touches && e.touches.length > 0) return;
-
+        tracking = false;
+        if (!dragging) return;
         const touch = e.changedTouches?.[0];
-        if (!touch) return;
-
-        const deltaY = touch.clientY - startY;          // positive = downward
-        const deltaX = Math.abs(touch.clientX - startX);
-
-        // native 15.213: TikTok mode folded into MPFS - swipe up for the next
-        // video, down for the one before (scrayMpfsNav). Swipe down used to
-        // exit MPFS; the double tap's fullscreen quarter and the ⛶ button
-        // still do.
-        if (deltaX >= PORTRAIT_FS_SWIPE_MAX_HORIZONTAL_PX) return;
-        if (deltaY > PORTRAIT_FS_SWIPE_EXIT_THRESHOLD_PX) scrayMpfsNav(-1);
-        else if (deltaY < -PORTRAIT_FS_SWIPE_EXIT_THRESHOLD_PX) scrayMpfsNav(1);
+        const dy = touch ? touch.clientY - startY : lastY - startY;
+        const v = (Date.now() - lastT) < 80 ? vY : 0;     // a finger that stopped before lifting isn't a flick
+        const commit = isMpfs() && !window.scrayZoomBlocksGestures?.() &&
+            (Math.abs(dy) >= PORTRAIT_FS_SWIPE_EXIT_THRESHOLD_PX ||
+             (Math.abs(dy) >= MPFS_SWIPE_FLICK_MIN_PX && Math.abs(v) >= MPFS_SWIPE_FLICK_V && Math.sign(v) === Math.sign(dy)));
+        endDrag(dy, commit);
     }, { passive: true });
 
-    document.addEventListener('touchcancel', () => { tracking = false; }, { passive: true });
+    document.addEventListener('touchcancel', cancelDrag, { passive: true });
 
     console.log('Portrait fullscreen swipe navigation initialized');
 }
@@ -3304,6 +3338,54 @@ let mpfsNavExpectId = null;      // the video the last swipe went to - a play by
 
 const scrayMpfsNavId = v => (v ? (v.oneDriveId ?? v.idFromAPI ?? v.filename ?? null) : null);
 
+// ---- the slide (native 15.214)
+const MPFS_SWIPE_DECIDE_PX = 12;      // ⚙️ the finger moves this far before up/down vs sideways is decided
+const MPFS_SWIPE_FLICK_V = 0.45;      // ⚙️ a flick this fast (px per ms) moves on...
+const MPFS_SWIPE_FLICK_MIN_PX = 25;   // ⚙️ ...if it went at least this far
+const MPFS_SLIDE_MS = 260;            // ⚙️ the slide off and the slide in
+const MPFS_SLIDE_IN_WINDOW_MS = 9000; // a video that takes longer than this just appears
+let mpfsSlideIn = null;               // { dir, until } - the next video slides in when it is up
+
+function scrayIsMpfsNow() {
+    return !!window.plyrPlayer?.fullscreen?.active &&
+        !manualRotationActive &&
+        window.matchMedia('(orientation: portrait)').matches;
+}
+function scrayMpfsWrap() {
+    const t = scrayZoomTargets(true);
+    return t ? t.wrapper : null;
+}
+function scrayMpfsSlideTo(el, y, animate) {
+    if (!el) return;
+    el.style.setProperty('transition', animate ? `transform ${MPFS_SLIDE_MS}ms cubic-bezier(.22,.8,.25,1)` : 'none', 'important');
+    el.style.setProperty('transform', `translate3d(0, ${y}, 0)`, 'important');
+}
+function scrayMpfsSlideClear() {
+    document.querySelectorAll('.plyr__video-wrapper').forEach(w => {
+        w.style.removeProperty('transform');
+        w.style.removeProperty('transition');
+    });
+    document.body.classList.remove('scray-mpfs-swiping');
+}
+/**
+ * The video swiped to is up (endFullscreenReload, just before the black mask
+ * lifts): start it a screen below (up-swipe) or above (down-swipe) and slide
+ * it into place. Plyr may have rebuilt the wrapper, so it is looked up again.
+ */
+function scrayMpfsSlideInIfPending() {
+    const p = mpfsSlideIn;
+    if (!p) return;
+    mpfsSlideIn = null;
+    const el = scrayMpfsWrap();
+    if (!el || Date.now() > p.until || !scrayIsMpfsNow()) { scrayMpfsSlideClear(); return; }
+    scrayMpfsSlideTo(el, p.dir > 0 ? '100vh' : '-100vh', false);
+    void el.offsetHeight;                        // the start position is laid out before the slide begins
+    requestAnimationFrame(() => {
+        scrayMpfsSlideTo(el, '0px', true);
+        setTimeout(() => { if (!mpfsSlideIn) scrayMpfsSlideClear(); }, MPFS_SLIDE_MS + 40);
+    });
+}
+
 function scrayMpfsRandomOrder() {
     try { return localStorage.getItem(MPFS_NAV_ORDER_KEY) !== 'ordered'; } catch (e) { return true; }
 }
@@ -3314,10 +3396,19 @@ function scrayMpfsNavPlay(entry) {
         .catch(err => console.warn('[mpfs-nav] play failed:', err));
 }
 
-/** dir +1 = the next video (swipe up), -1 = the one before (swipe down). */
-function scrayMpfsNav(dir) {
+/**
+ * dir +1 = the next video (swipe up), -1 = the one before (swipe down).
+ * Decides at once whether there is anywhere to go - false (with the reason
+ * shown) when not, so the picture springs back - and moves after delayMs
+ * (the slide off the screen, native 15.214).
+ */
+function scrayMpfsNav(dir, delayMs = 0) {
     const now = Date.now();
-    if (now - mpfsNavLastAt < MPFS_NAV_COOLDOWN_MS) return;
+    if (now - mpfsNavLastAt < MPFS_NAV_COOLDOWN_MS) return false;
+    if (scrayMpfsRandomOrder() && dir < 0 && !mpfsNavBack.length) {
+        showPlayerFeedback('Nothing before this one', 'top-left');
+        return false;
+    }
     mpfsNavLastAt = now;
     setTimeout(() => {
         try {
@@ -3352,7 +3443,8 @@ function scrayMpfsNav(dir) {
         } catch (err) {
             console.warn('[mpfs-nav] failed:', err);
         }
-    }, 0);
+    }, delayMs);
+    return true;
 }
 
 // ---- the two circles' faces
@@ -3424,7 +3516,10 @@ function showPlayerFeedback(message, position = 'top-right') {
     // ⚙️ Everything now lands top-right, next to the clock. Callers still
     // pass 'top-left' in places; the override keeps them consistent rather
     // than requiring every call site to change.
-    position = 'top-right';
+    // native 15.214: except the scrub readout (time and % elapsed), which
+    // updates on every move of the finger and sat over the clock - it goes
+    // top-left, where top-left used to be.
+    position = position === 'scrub' ? 'top-left' : 'top-right';
 try {
 let overlay = document.getElementById('plyr-feedback');
 if (!overlay) {
@@ -6958,7 +7053,7 @@ pendingDesktopSeekTime = null;
 });
 }
 }
-showPlayerFeedback(scrayScrubStamp(seekTime), 'top-left');
+showPlayerFeedback(scrayScrubStamp(seekTime), 'scrub');
 };
 
 progressBar.addEventListener('mousedown', (e) => {
@@ -7067,7 +7162,7 @@ if (timestamp) {
 }
 
 window.plyrPlayer.currentTime = seekTime;
-showPlayerFeedback(scrayScrubStamp(seekTime), 'top-left');
+showPlayerFeedback(scrayScrubStamp(seekTime), 'scrub');
 }, { passive: false });
 
 let pendingMobileSeekTime = null;
@@ -7117,7 +7212,7 @@ window.scrayScrubSeek.request(pendingMobileSeekTime);
 pendingMobileSeekTime = null;
 });
 }
-showPlayerFeedback(scrayScrubStamp(seekTime), 'top-left');
+showPlayerFeedback(scrayScrubStamp(seekTime), 'scrub');
 }, { passive: false });
 
 progressBar.addEventListener('touchend', (e) => {
@@ -10621,6 +10716,8 @@ function beginFullscreenReload() {
 }
 
 function endFullscreenReload() {
+    // MPFS swipe (native 15.214): the new video slides in as the mask lifts.
+    try { scrayMpfsSlideInIfPending(); } catch (e) { scrayMpfsSlideClear(); }
     clearTimeout(fullscreenReloadSafetyTimer);
     fullscreenReloadSafetyTimer = null;
     window.fullscreenReloadActive = false;

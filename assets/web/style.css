@@ -2245,7 +2245,7 @@ pointer-events: auto !important;
 transform: none !important;
 }
 
-body.scray-video-loading .plyr--hide-controls .plyr__controls {
+body.scray-video-loading:not(.scray-mpfs-ctl-off) .plyr--hide-controls .plyr__controls {
 opacity: 1 !important;
 pointer-events: auto !important;
 /* Plyr slides the bar off the bottom as well as fading it. FLS is
@@ -2256,13 +2256,13 @@ transform: none !important;
 
 /* native 15.79: the circles follow the controls and title again (they used to be a
    pause-only menu), so they are held up with them while a video loads. */
-body.scray-video-loading .plyr--hide-controls .plyr-frame-step-group,
-body.scray-video-loading .plyr--hide-controls .fls-video-title,
-body.scray-video-loading .plyr--hide-controls .fls-filter-pill {
+body.scray-video-loading:not(.scray-mpfs-ctl-off) .plyr--hide-controls .plyr-frame-step-group,
+body.scray-video-loading:not(.scray-mpfs-ctl-off) .plyr--hide-controls .fls-video-title,
+body.scray-video-loading:not(.scray-mpfs-ctl-off) .plyr--hide-controls .fls-filter-pill {
 opacity: 1 !important;
 pointer-events: auto !important;
 }
-body.scray-video-loading .plyr--hide-controls .plyr-frame-step-group .plyr-frame-step {
+body.scray-video-loading:not(.scray-mpfs-ctl-off) .plyr--hide-controls .plyr-frame-step-group .plyr-frame-step {
 pointer-events: auto !important;
 }
 
@@ -7994,7 +7994,7 @@ pointer-events: auto !important;
 body.fullscreen-active .plyr--hide-controls .fls-video-title > #currentVideoInfo:not(:empty) {
 pointer-events: none !important;
 }
-body.fullscreen-active.scray-video-loading:not(.fls-peek) .plyr--hide-controls .fls-video-title > #currentVideoInfo:not(:empty) {
+body.fullscreen-active.scray-video-loading:not(.fls-peek):not(.scray-mpfs-ctl-off) .plyr--hide-controls .fls-video-title > #currentVideoInfo:not(:empty) {
 pointer-events: auto !important;
 }
 
@@ -8051,7 +8051,7 @@ pointer-events: auto;
 .plyr--hide-controls .fls-video-title:has(> #currentVideoInfo:not(:empty)) > .fls-np-more {
 pointer-events: none !important;
 }
-body.scray-video-loading:not(.fls-peek) .plyr--hide-controls .fls-video-title:has(> #currentVideoInfo:not(:empty)) > .fls-np-more {
+body.scray-video-loading:not(.fls-peek):not(.scray-mpfs-ctl-off) .plyr--hide-controls .fls-video-title:has(> #currentVideoInfo:not(:empty)) > .fls-np-more {
 pointer-events: auto !important;
 }
 
@@ -8103,7 +8103,7 @@ padding: 2px 6px;
 body.fullscreen-active .plyr--hide-controls .fls-video-title > #floatingTagPillsBar * {
 pointer-events: none !important;
 }
-body.fullscreen-active.scray-video-loading:not(.fls-peek) .plyr--hide-controls .fls-video-title > #floatingTagPillsBar * {
+body.fullscreen-active.scray-video-loading:not(.fls-peek):not(.scray-mpfs-ctl-off) .plyr--hide-controls .fls-video-title > #floatingTagPillsBar * {
 pointer-events: auto !important;
 }
 
@@ -8666,4 +8666,12 @@ transition: opacity 0.1s ease;
 body.scray-mpfs-swiping .plyr--fullscreen,
 body.scray-mpfs-swiping .plyr--fullscreen-fallback {
 background: #000 !important;
+}
+
+/* native 15.218: no "Loading…" card in the middle of MPFS (the TikTok-style mode) - it sat over the
+   preloaded preview a swipe slides in. Also while an MPFS swipe's reload has the page between states.
+   Outranks body.scray-video-loading's display:block. */
+body.portrait-fullscreen:not(.manual-rotate-landscape) #plyr-loading-overlay,
+body.scray-no-loading-card #plyr-loading-overlay {
+display: none !important;
 }

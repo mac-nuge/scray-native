@@ -4,6 +4,18 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### native 15.218 — test: MPFS controls stay up, no loading card
+<!-- 2026-12-03T23:05Z -->
+- **Asked:** in MPFS (the merged TikTok mode), drop the loading card in the middle, which spoils the preloaded swipe. Keep all the controls showing, hide them with one tap on the screen, and bring them back by the usual rule (a touch where they are).
+- **Loading card (`style.css`, `player.js`):** `#plyr-loading-overlay` ("Loading… n%") is hidden in MPFS and for the whole of an MPFS reload (`body.scray-no-loading-card`, set in `beginFullscreenReload`'s MPFS branch and cleared in `endFullscreenReload`). This outranks the loading hold's `display:block`. FLS and MPB keep it.
+- **Controls (`player.js`, CONTROLS POLICY):** in MPFS on a touch device, the bar, progress bar and circles now stay up instead of hiding on the 2.25s timer. Both our timer and Plyr's own hides are refused while they're pinned.
+  - **One tap on the picture** hides them. It waits 320ms (⚙️ `MPFS_TAP_HIDE_WAIT_MS`) to be sure it isn't the first of a double tap, so double-tap seeks leave them alone. Drags, swipes, scrubs, pinches and taps on buttons, the title, the pills or the controls themselves don't count.
+  - **Back:** a touch that starts on the control bar or the progress bar, as before. They then stay up again. A pause still raises them too.
+  - While put away, a new video loading (a swipe) doesn't bring them back. `scrayShowControlsNow` is skipped, and the loading hold's CSS doesn't apply under `body.scray-mpfs-ctl-off`.
+  - Each new MPFS session starts with them up. FLS and MPB are unchanged.
+- **Tested:** `node --check`. Not run on the phone: the tap / double-tap split and the controls' behaviour need the device.
+- **Files:** `assets/web/player.js`, `style.css`, `VERSION`.
+
 ### native 15.217 — test: MPFS swipe without the pause
 <!-- 2026-12-03T22:55Z -->
 - **Reported:** 15.215's preloading didn't seem to work: there was still a pause between videos on an MPFS swipe.

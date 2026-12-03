@@ -169,6 +169,7 @@ ${scopeAsk ? `
      than scrolling off under the keys. -->
 <div id="renameBtnRow" style="display: flex; gap: 8px; position: sticky; bottom: 0; background: #fff; padding-top: 8px; margin-top: -4px;">
     <button id="confirmRenameBtn" class="modal-btn modal-btn-primary" style="flex: 1;">Rename</button>
+    ${(cleanSuggestion || noParentSuggestion) ? `<button id="renameSuggestedBtn" type="button" class="modal-btn rename-suggested-go" style="flex: 1; background: #28a745; border-color: #28a745; color: #fff; font-weight: 600;" title="Rename to the suggested name in one tap">Rename suggested</button>` : ''}
     <button id="cancelRenameBtn" class="modal-btn modal-btn-cancel" style="flex: 1;">Cancel</button>
 </div>
 </div>
@@ -816,6 +817,10 @@ renderWordSelector(nameWithoutExt);
 // data. Filling the box is ALL it does: the word selector, the bracket
 // buttons and Rename itself work on it exactly as if it had been typed, so
 // Everywhere / This phone only is asked at the same point as always.
+// Rename suggested (picker 15.152 / native 15.212): the suggestion the green row shows -
+// the full one to start with, or whichever Use button was last tapped.
+let renameSugPick = cleanSuggestion ? [cleanSuggestion, cleanSuggestionBase] : [noParentSuggestion, noParentSuggestionBase];
+let renameSugFill = null;
 if (cleanSuggestion || noParentSuggestion) {
     const suggestNameEl = document.getElementById('renameSuggestName');
     // The name shown is the one the last-tapped button used - the full
@@ -827,12 +832,14 @@ if (cleanSuggestion || noParentSuggestion) {
     };
     showName(cleanSuggestion || noParentSuggestion);
     const fill = (name, base) => {
+        renameSugPick = [name, base];
         showName(name);
         input.value = base;
         renderWordSelector(input.value);
         // No focus (13.164 / 13.163): the name goes in, but the box - and on a
         // phone the keyboard - only wakes when you tap into it yourself.
     };
+    renameSugFill = fill;
     document.getElementById('useCleanNameBtn')
         ?.addEventListener('click', () => fill(cleanSuggestion, cleanSuggestionBase));
     document.getElementById('useCleanNameNoParentBtn')
@@ -987,6 +994,21 @@ alert(`Rename failed: ${err.message}`);
 }
 };
 document.getElementById('confirmRenameBtn').addEventListener('click', () => { scrayDoRename(); });
+
+// Rename suggested (picker 15.152 / native 15.212): Use suggested and Rename in one tap. The
+// suggestion goes into the box (so every rule Rename applies still does) and
+// the same rename runs. Use without parent first makes it that name instead.
+{
+    const sugGoBtn = document.getElementById('renameSuggestedBtn');
+    if (sugGoBtn) sugGoBtn.addEventListener('click', async () => {
+        const [sugName, sugBase] = renameSugPick;
+        if (sugGoBtn.disabled || !sugBase) return;
+        if (renameSugFill) renameSugFill(sugName, sugBase); else input.value = sugBase;
+        sugGoBtn.disabled = true;
+        try { await scrayDoRename(); }
+        finally { if (modal.isConnected) sugGoBtn.disabled = false; }
+    });
+}
 
 // Enter key to confirm, ESC to cancel
 input.addEventListener('keydown', (e) => {

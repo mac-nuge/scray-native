@@ -11,6 +11,10 @@
  * phone file that is also in the catalogue asks (once) whether to rename it
  * everywhere or on this phone only.
  *
+ * Rename suggested (picker 15.152 / native 15.212): beside Rename, "Use suggested for all"
+ * and Rename in one tap - every row with a suggestion takes it, then the
+ * renames run (a row typed by hand is renamed too, as Rename would).
+ *
  * Find and replace (picker 15.147 / native 15.206): the ⇄ button opens the
  * single rename's find / replace row, run on every name not yet renamed -
  * literal text, case-blind unless Match case, blank replacement removes it.
@@ -124,6 +128,7 @@
     function paint() {
       const nFull = rows.filter((r) => r.full).length;
       const nNp = rows.filter((r) => r.np).length;
+      const nFullLeft = rows.filter((r) => r.full && r.status !== "ok").length;
       const bad = rows.filter((r) => changed(r) && check(r)).length;
       const go = todo().length;
       modal.innerHTML = `
@@ -145,6 +150,7 @@
             ${finished
               ? `<button class="modal-btn modal-btn-primary" data-br="close" style="flex:1;">Close</button>`
               : `<button class="modal-btn modal-btn-primary" data-br="go" style="flex:1;" ${running || !go || bad ? "disabled" : ""}>${running ? "Renaming..." : "Rename " + go}</button>
+                 ${nFullLeft ? `<button class="modal-btn" data-br="go-sug" style="flex:1;background:#28a745;border-color:#28a745;color:#fff;font-weight:600;" ${running ? "disabled" : ""} title="Every row with a suggestion takes it, then the renames run">Rename suggested (${nFullLeft})</button>` : ""}
                  <button class="modal-btn rn-cancel" data-br="close" ${running ? "disabled" : ""}>Cancel</button>`}
           </div>
         </div>`;
@@ -320,6 +326,12 @@
       if (what === "reset") { rows.forEach((r) => { if (r.status !== "ok") { r.value = r.orig; r.msg = ""; r.status = ""; } }); paint(); return; }
       if (what === "revert") { const r = rows[Number(b.dataset.i)]; r.value = r.orig; r.status = ""; r.msg = ""; paint(); return; }
       if (what === "pick") { const r = rows[Number(b.dataset.i)]; r.value = b.dataset.which === "np" ? r.np : r.full; paint(); return; }
+      if (what === "go-sug") {
+        rows.forEach((r) => { if (r.full && r.status !== "ok") r.value = r.full; });
+        paint();
+        await run();
+        return;
+      }
       if (what === "go") await run();
     });
 

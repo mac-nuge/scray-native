@@ -4,6 +4,17 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### picker 15.152 / native 15.212 / browse 15.386 — test: Rename suggested button
+<!-- 2026-12-03T19:52Z -->
+- **Asked:** wherever a suggested name is offered, a **Rename suggested** button beside Rename that does the rename in one tap, instead of Use suggested then Rename.
+- **Browse (`scray-rename-extras.js`):** the shared single-file Rename dialog now puts a green **Rename suggested** button just before the form's own Rename, shown only once a suggestion has loaded. One tap puts the suggestion in the box and submits the form, so the page's own rename runs with all its checks. That covers every page using the shared dialog: data-explorer (including the Rename that opens straight after a Stash match there), bulk-stash, migrate and mp4-match. It renames to whichever suggestion the green row shows: the full one to begin with, or the one without the parent after Use without parent or P. It is disabled whenever Rename is (while a rename runs). Hovering it shows the name it will use.
+- **Browse data-explorer bulk rename:** **Rename suggested (n)** beside Rename does Use suggested for all, then Rename. Rows without a suggestion keep what is in their box (a hand-typed change still gets renamed, as Rename would). If a name then clashes or isn't allowed, it stops and marks the rows, as Rename does.
+- **Picker / Native rename modal (`file-operations.js`):** a green **Rename suggested** between Rename and Cancel when there is a suggestion. It renames to the shown suggestion (full, or without the parent after Use without parent) through the same `scrayDoRename`, so the stash-name carry-over and refresh all still happen. The Stash modal's *Rename too?* / *Edit name* open this modal, so it's there after a match too.
+- **Picker / Native bulk rename (`scray-bulk-rename.js`):** **Rename suggested (n)** beside Rename does the same as data-explorer's.
+- **Left as they were:** the Stash hunt's rename buttons and the after-match chips already rename to the suggestion directly, with a deliberate second tap to confirm. Manage data's rename sheet already shows the suggestion as the new name, and convert's suggested-name option is a choice in the convert form, not a rename.
+- **Tested:** `node --check` on every changed script. In jsdom: browse's shared dialog (button appears beside Rename, uses the without-parent suggestion after that is picked, follows Rename's disabled state, no duplicate on reopening, hidden with no suggestion); Picker and Native's rename modal and bulk rename with a stubbed `renameFile` (the right names are renamed). Not tried in a real browser or on the phone.
+- **Files:** browse `scray-rename-extras.js`, `data-explorer.html`; picker and native `file-operations.js`, `scray-bulk-rename.js`; the version files.
+
 ### picker 15.151 / native 15.211 — test: swipe actions on misc folder lines
 <!-- 2026-11-21T08:55Z -->
 - **Asked:** let the swipe actions work on the *misc <100mb* folder lines in the list.

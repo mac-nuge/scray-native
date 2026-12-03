@@ -3919,6 +3919,29 @@ async function scrayPlayPool() {
 }
 window.scrayPlayPool = scrayPlayPool;
 
+/**
+ * X's pick, made ahead of time (native 15.215): the MPFS swipe chooses its
+ * random next video before the swipe, so it can preload the start of it. The
+ * same rule as the X button below - the list as it stands, minus the last ten
+ * played unless that leaves nothing - but nothing is recorded until it plays:
+ * scrayNoteRandomPlay does that, as X does when it plays its pick.
+ */
+window.scrayRandomFilteredPick = async function () {
+  const pool = await scrayPlayPool();
+  if (!pool || !pool.length) return null;
+  const idOf = v => v.oneDriveId ?? v.idFromAPI ?? null;
+  const eligible = pool.filter(v => !recentlyPlayedVideos.includes(idOf(v)));
+  const finalPool = eligible.length ? eligible : pool;
+  const video = finalPool[Math.floor(Math.random() * finalPool.length)];
+  return video ? { video, index: Math.max(0, pool.indexOf(video)) } : null;
+};
+window.scrayNoteRandomPlay = function (video) {
+  const vidId = video ? (video.oneDriveId ?? video.idFromAPI ?? null) : null;
+  if (!vidId) return;
+  recentlyPlayedVideos.unshift(vidId);
+  if (recentlyPlayedVideos.length > 10) recentlyPlayedVideos = recentlyPlayedVideos.slice(0, 10);
+};
+
 async function filterDisplayedByFilename() {
 const seq = ++scrayFilterSeq;
 const run = scrayFilterDisplayedPass(seq);

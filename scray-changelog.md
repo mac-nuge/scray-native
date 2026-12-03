@@ -4,6 +4,19 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### native 15.219 — test: MPFS swipe again straight away
+<!-- 2026-12-03T23:12Z -->
+- **Asked:** after a swipe there was a short wait before the next swipe was taken and before the controls showed. Remove it, and rather wait for a video that hasn't loaded than have the swipe ignored.
+- **Why it happened:** it wasn't on purpose. After a swipe the preloaded preview stands in until the player has loaded and caught up (15.217). Until that handover, new touches weren't tracked at all (`if (mpfsSlideIn || mpfsHandover) return`), and the 700ms between moves (`MPFS_NAV_COOLDOWN_MS`) ate a quick second swipe. The controls were there but under the preview.
+- **Fix (`player.js`, `setupMpfsSwipeExit` and the handover):**
+  - A swipe is taken at any time. The drag moves whatever is on screen as the picture: the preview still standing in (`mpfsLiveSlot`), or the player.
+  - A swipe during a handover calls it off (`scrayMpfsAbortHandover`). The preview slides off the way the finger went and is parked, and the player behind it is parked off screen too. The new video then comes in as usual: its own preview if it's preloaded, otherwise it slides in once loaded. A swipe made that soon usually finds nothing preloaded yet, so that one waits for its video, as asked.
+  - An earlier swipe's load finishing is no longer taken as the cue for the newer one. The slide-in and handover wait for their own swipe's load to start (`loadstart` after the swipe, `mpfsLastLoadStart`), with the existing timers as the fallback.
+  - A touch on the control bar or progress bar while a preview is standing in switches to the player at once (`scrayMpfsHandoverNow`), so the controls come up without waiting for the catch-up.
+  - Time between moves 700 → 300ms.
+- **Tested:** `node --check`. In jsdom with stubbed players: the first swipe slides the preview in and starts its load; a second swipe straight after is taken, parks the preview, plays the next video and waits for its load; the slide-in waits for that load. Not tried on the phone.
+- **Files:** `assets/web/player.js`, `VERSION`.
+
 ### native 15.218 — test: MPFS controls stay up, no loading card
 <!-- 2026-12-03T23:05Z -->
 - **Asked:** in MPFS (the merged TikTok mode), drop the loading card in the middle, which spoils the preloaded swipe. Keep all the controls showing, hide them with one tap on the screen, and bring them back by the usual rule (a touch where they are).

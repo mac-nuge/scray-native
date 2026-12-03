@@ -4,6 +4,14 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### picker 15.153 / native 15.216 / browse 15.390 — test: Accept on every scene when browsing from a file
+<!-- 2026-12-03T22:08Z -->
+- **Asked:** when browsing StashDB from a video's Stash attempt, show the match button on every scene, including on a studio's or performer's page, since those scenes are already compared with the video (length etc.).
+- **Apps (`file-operations.js`, picker and native alike):** the Stash modal opened the navigator without Accept when it started on a performer or studio: a name tapped in the player's title, or *View performer profile* from a cast chip. A navigator started from the search already kept Accept on every page, profiles included. These three entry points now open with Accept too, so every scene card on those pages has **Accept & submit**, the same `attachScene` as from the search. The navigator opened with no file (the Stash button's own find) still has none.
+- **Browse (`scray-stash-profiles.js`):** a profile opened from a file (a Stash search card's studio or cast, or a grid row's name) already compared every scene with that file. Each scene now also gets **Accept & submit** under that comparison. It's the same `stash_submit` as the Stash search's cards (attach, submit the fingerprint to StashDB, import timestamps) and takes two clicks, as there (*Click again to submit*, 4s). Then it reads **✓ Matched** with the server's note, and the grid refreshes. **Stop comparing**, or a profile opened with no file, shows no Accept. Unlike the Stash search, a match made here doesn't open the Rename dialog afterwards.
+- **Tested:** `node --check` on the changed scripts. The browse profile was run in jsdom with a stubbed api: Accept on each scene when opened from a file, the arm then submit, the done state and note, the grid refresh, and no Accept when opened without a file. The apps' change is the navigator's existing `canAccept` switch; not run on the phone.
+- **Files:** picker `file-operations.js`, `VERSION`; native `assets/web/file-operations.js`, `assets/web/VERSION`; browse `scray-stash-profiles.js`, `VERSION.txt`.
+
 ### native 15.215 — test: FLS shorter bar, MPFS swipe preload
 <!-- 2026-12-03T21:01Z -->
 - **Asked:** the shorter progress bar was meant for FLS. Keep MPFS's bar as 15.213 / 15.214 left it, and make FLS's match. And in the merged TikTok mode (MPFS swipes), preload the start of the next video so the swipe is smooth.

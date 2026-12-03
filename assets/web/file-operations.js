@@ -5765,7 +5765,7 @@ async function showStashModal(video, openOpts) {
             // than a site search in the browser. The chip carries a name only,
             // so the server finds the id through this scene's own credits.
             mkItem('\u{1F464}  View performer profile', () =>
-                openNav({ type: 'performer', name: val, sceneId: matchedStashId }, false));
+                openNav({ type: 'performer', name: val, sceneId: matchedStashId }, true));
 
             document.body.appendChild(menu);
 
@@ -5921,9 +5921,11 @@ async function showStashModal(video, openOpts) {
 
     load(false).then(() => {
         if (startPerformer && document.body.contains(modal)) {
-            openNav({ type: 'performer', name: startPerformer, sceneId: matchedStashId, fromKey: startFromKey }, false);
+            // Accept on every scene (picker 15.153 / native 15.216): the profile is compared with this file
+            // already, so any scene on it can be matched to it - as from the search.
+            openNav({ type: 'performer', name: startPerformer, sceneId: matchedStashId, fromKey: startFromKey }, true);
         } else if (startStudio && document.body.contains(modal)) {
-            openNav({ type: 'studio', name: startStudio, sceneId: matchedStashId, fromKey: startFromKey }, false);
+            openNav({ type: 'studio', name: startStudio, sceneId: matchedStashId, fromKey: startFromKey }, true);
         } else if (startSearch && document.body.contains(modal) && !(hunt && matchedNow)) {
             // (A hunt file the lookup has just matched by fingerprint stays on
             // the lookup panel - there's nothing left to search for.)

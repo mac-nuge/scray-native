@@ -445,8 +445,6 @@ function scrayStripBelongsInTitle() {
     // Returning false here sends both back, which scrayReturnNowPlayingStrip and
     // scrayReturnTagPills below already know how to do.
     if (b.contains('fls-peek')) return false;
-    // TikTok mode has the pills bar on top of its own player (scray-reels.js) - leave it there.
-    if (document.documentElement.classList.contains('scray-reels-open')) return false;
     return b.contains('manual-rotate-landscape') || b.contains('portrait-fullscreen');
 }
 
@@ -2620,7 +2618,7 @@ let jogStartTime = 0;
 let jogMultiplier = JOG_MULT_BOTTOM;
 
 const showScrubFeedback = (newTime) => {
-showPlayerFeedback(formatDuration(newTime * 1000), 'top-left');
+showPlayerFeedback(scrayScrubStamp(newTime), 'top-left');
 };
 
 // Shared bail-out for the pinch-zoom handover. Everything a live scrub owns is
@@ -3013,7 +3011,7 @@ if (jogEligible) {
 
     const offset = newTime - jogStartTime;
     showPlayerFeedback(
-        `${offset >= 0 ? '+' : '−'}${Math.abs(offset).toFixed(2)}s (${jogMultiplier}x)  ${formatDuration(newTime * 1000)}`,
+        `${offset >= 0 ? '+' : '−'}${Math.abs(offset).toFixed(2)}s (${jogMultiplier}x)  ${scrayScrubStamp(newTime)}`,
         'top-left'
     );
     return;
@@ -3261,17 +3259,162 @@ function setupMpfsSwipeExit() {
         const deltaY = touch.clientY - startY;          // positive = downward
         const deltaX = Math.abs(touch.clientX - startX);
 
-        if (deltaY > PORTRAIT_FS_SWIPE_EXIT_THRESHOLD_PX &&
-            deltaX < PORTRAIT_FS_SWIPE_MAX_HORIZONTAL_PX) {
-            window.plyrPlayer.fullscreen.exit();
-            showPlayerFeedback('⛶ Exit Fullscreen', 'top-left');
-            console.log('Portrait fullscreen exited via swipe down');
-        }
+        // native 15.213: TikTok mode folded into MPFS - swipe up for the next
+        // video, down for the one before (scrayMpfsNav). Swipe down used to
+        // exit MPFS; the double tap's fullscreen quarter and the ⛶ button
+        // still do.
+        if (deltaX >= PORTRAIT_FS_SWIPE_MAX_HORIZONTAL_PX) return;
+        if (deltaY > PORTRAIT_FS_SWIPE_EXIT_THRESHOLD_PX) scrayMpfsNav(-1);
+        else if (deltaY < -PORTRAIT_FS_SWIPE_EXIT_THRESHOLD_PX) scrayMpfsNav(1);
     }, { passive: true });
 
     document.addEventListener('touchcancel', () => { tracking = false; }, { passive: true });
 
-    console.log('Portrait fullscreen swipe-to-exit initialized');
+    console.log('Portrait fullscreen swipe navigation initialized');
+}
+
+// ========================
+// MPFS: swipe navigation, order and orientation (native 15.213)
+// ========================
+// TikTok mode folded into MPFS. TikTok mode was its own overlay player with
+// its own <video> slots; this keeps MPFS (Plyr, the circles, bookmarks, the
+// grid) and brings over what TikTok mode had on top of it:
+//   - swipe up: the next video. Swipe down: the one before.
+//   - 🔀 / ➡️ circle: random or in order, remembered under TikTok mode's own
+//     key (scray_reels_order), so the setting carries over. Default random.
+//       In order: up and down are > and < - the list the video was played
+//       from, wrapping at the ends.
+//       Random: up is X (random from the filtered list, the plain X the
+//       bar's X button presses in portrait). Down goes back through the
+//       videos swiped away from, newest first; up after going back returns
+//       along the same videos before drawing a new random one.
+//   - ▯▭ / ▭ / ▯ circle: the page's orientation filter itself (All >
+//     Landscape > Portrait), the same as the orientation button in the list
+//     row, so X and > follow it at once. It stays when MPFS ends.
+// The plays are deferred off the touch stack, as every swipe-triggered play
+// is (see triggerSwipeRandomVideo); MPFS survives the source change through
+// the wasPlainFullscreenBeforeLoad restore in playVideoInline.
+const MPFS_NAV_ORDER_KEY = 'scray_reels_order';   // 'random' (default) or 'ordered'
+const MPFS_NAV_COOLDOWN_MS = 700;                 // ⚙️ one swipe, one move
+const MPFS_NAV_BACK_MAX = 50;                     // ⚙️ how far back down-swipes can go in random
+const mpfsNavBack = [];
+const mpfsNavFwd = [];
+let mpfsNavLastAt = 0;
+let mpfsNavExpectId = null;      // the video the last swipe went to - a play by any other way clears the way forward
+
+const scrayMpfsNavId = v => (v ? (v.oneDriveId ?? v.idFromAPI ?? v.filename ?? null) : null);
+
+function scrayMpfsRandomOrder() {
+    try { return localStorage.getItem(MPFS_NAV_ORDER_KEY) !== 'ordered'; } catch (e) { return true; }
+}
+
+function scrayMpfsNavPlay(entry) {
+    mpfsNavExpectId = scrayMpfsNavId(entry.video);
+    Promise.resolve(window.inlineVideoPlayer?.play(entry.video, entry.ctx, entry.idx))
+        .catch(err => console.warn('[mpfs-nav] play failed:', err));
+}
+
+/** dir +1 = the next video (swipe up), -1 = the one before (swipe down). */
+function scrayMpfsNav(dir) {
+    const now = Date.now();
+    if (now - mpfsNavLastAt < MPFS_NAV_COOLDOWN_MS) return;
+    mpfsNavLastAt = now;
+    setTimeout(() => {
+        try {
+            const cur = window.currentPlayingVideo;
+            if (!scrayMpfsRandomOrder()) {
+                window.lastPlayLabel = dir > 0 ? 'Next in List' : 'Previous in List';
+                showPlayerFeedback(dir > 0 ? '⬆ Next' : '⬇ Previous', 'top-left');
+                if (dir > 0) playNextInCurrentList(); else playPreviousInCurrentList();
+                return;
+            }
+            // Something else played since the last swipe: the way forward no longer leads anywhere.
+            if (mpfsNavExpectId !== null && scrayMpfsNavId(cur) !== mpfsNavExpectId) mpfsNavFwd.length = 0;
+            const here = cur ? { video: cur, ctx: currentListContext, idx: currentVideoIndex } : null;
+            if (dir > 0) {
+                if (here) {
+                    mpfsNavBack.push(here);
+                    if (mpfsNavBack.length > MPFS_NAV_BACK_MAX) mpfsNavBack.shift();
+                }
+                const f = mpfsNavFwd.pop();
+                if (f) { showPlayerFeedback('⬆ Next', 'top-left'); scrayMpfsNavPlay(f); return; }
+                showPlayerFeedback('🔀 Random', 'top-left');
+                window.lastPlayLabel = 'Random';
+                mpfsNavExpectId = null;
+                document.getElementById('playRandomFilteredBtn')?.click();
+                return;
+            }
+            const b = mpfsNavBack.pop();
+            if (!b) { showPlayerFeedback('Nothing before this one', 'top-left'); return; }
+            if (here) mpfsNavFwd.push(here);
+            showPlayerFeedback('⬇ Previous', 'top-left');
+            scrayMpfsNavPlay(b);
+        } catch (err) {
+            console.warn('[mpfs-nav] failed:', err);
+        }
+    }, 0);
+}
+
+// ---- the two circles' faces
+const MPFS_ORIENT_CYCLE = { any: 'L', L: 'P', P: 'any' };            // the list row's orientation button's order
+const MPFS_ORIENT_GLYPH = { any: '▯▭', L: '▭', P: '▯' };
+const MPFS_ORIENT_TXT = { any: 'Portrait and landscape', L: 'Landscape only', P: 'Portrait only' };
+const scrayMpfsOrientNow = () => {
+    const sel = document.getElementById('orientationFilter');
+    const m = sel && sel.value;
+    return m === 'P' || m === 'L' ? m : 'any';
+};
+function scrayPaintMpfsToggles() {
+    const rnd = scrayMpfsRandomOrder();
+    document.querySelectorAll('.plyr-frame-order').forEach(b => {
+        b.textContent = rnd ? '🔀' : '➡️';
+        b.setAttribute('aria-label', rnd ? 'Random order - tap for in order' : 'In order - tap for random');
+    });
+    const m = scrayMpfsOrientNow();
+    document.querySelectorAll('.plyr-frame-orient').forEach(b => {
+        b.textContent = MPFS_ORIENT_GLYPH[m];
+        b.classList.toggle('is-on', m !== 'any');
+        b.setAttribute('aria-label', `${MPFS_ORIENT_TXT[m]} - tap for ${MPFS_ORIENT_TXT[MPFS_ORIENT_CYCLE[m]].toLowerCase()}`);
+    });
+}
+window.scrayPaintMpfsToggles = scrayPaintMpfsToggles;
+
+function scrayToggleMpfsOrder() {
+    const goRandom = !scrayMpfsRandomOrder();
+    try { localStorage.setItem(MPFS_NAV_ORDER_KEY, goRandom ? 'random' : 'ordered'); } catch (e) { /* private mode */ }
+    mpfsNavFwd.length = 0;
+    scrayPaintMpfsToggles();
+    showPlayerFeedback(goRandom ? '🔀 Random order' : '➡️ In order', 'top-left');
+}
+
+function scrayToggleMpfsOrient() {
+    const sel = document.getElementById('orientationFilter');
+    if (!sel) return;
+    const m = MPFS_ORIENT_CYCLE[scrayMpfsOrientNow()];
+    sel.value = m;
+    window.skipSearchScroll = true;            // the list redraws behind MPFS; nothing to scroll to
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+    if (typeof window.syncOrientationToggleLabel === 'function') window.syncOrientationToggleLabel();
+    scrayPaintMpfsToggles();
+    showPlayerFeedback(MPFS_ORIENT_TXT[m], 'top-left');
+}
+// The filter changed some other way (the list row's button, the filter panel): the circle follows.
+document.addEventListener('change', e => {
+    if (e.target && e.target.id === 'orientationFilter') scrayPaintMpfsToggles();
+}, true);
+
+// ========================
+// Scrub time with % elapsed (native 15.213)
+// ========================
+// What every scrub shows in the feedback box - the anywhere-scrub, the jog
+// and the progress bar's own drag: the time, then how far through the video
+// that is. Whole percent; the time beside it is the fine reading.
+function scrayScrubStamp(t) {
+    const d = window.plyrPlayer && window.plyrPlayer.duration;
+    const time = formatDuration(t * 1000);
+    if (!(d > 0) || !isFinite(d)) return time;
+    const pct = Math.max(0, Math.min(100, Math.floor((100 * t) / d)));
+    return `${time} \u00b7 ${pct}%`;
 }
 
 // ========================
@@ -4912,10 +5055,17 @@ function attachFrameStepButtons() {
     // 0 - S, the stash modal for the video on screen (picker 13.160 / native
     // 13.158), left of X^n / X^T. The same modal as the S button in the
     // now-playing strip, which is tucked behind "..." in both modes.
-    // TT - switch the video on screen to TikTok mode (MPFS only; style.css). Carries on from where it is
-    // (native 15.203: a player switch and nothing else - no filter changes).
-    const reelsBtn = makeCircle('plyr-frame-reels', 'TikTok mode', 'TT');
-    setupTapButton(reelsBtn, () => { window.scrayReelsFromPlayer?.(); });
+    // 🔀 / ▯▭ - MPFS only (style.css), where TT was: random or in order for the
+    // swipes, and the orientation filter (native 15.213, TikTok mode folded into
+    // MPFS - see scrayMpfsNav). Together in one box above the row's right-hand end.
+    const mpfsToggles = document.createElement('div');
+    mpfsToggles.className = 'plyr-frame-mpfs-toggles';
+    const orderBtn = makeCircle('plyr-frame-order', 'Order', '🔀');
+    setupTapButton(orderBtn, scrayToggleMpfsOrder);
+    const orientBtn = makeCircle('plyr-frame-orient', 'Orientation', '▯▭');
+    setupTapButton(orientBtn, scrayToggleMpfsOrient);
+    mpfsToggles.appendChild(orientBtn);
+    mpfsToggles.appendChild(orderBtn);
 
     const stashBtn = makeCircle('plyr-frame-stash', 'Stash', 'S');
     setupTapButton(stashBtn, () => {
@@ -4968,7 +5118,7 @@ function attachFrameStepButtons() {
     // The first slot is X^n now rather than F; see makeCircle above.
     // (Leaving them built-but-detached in 13.129 is what made this an
     // appendChild rather than an archaeology exercise.)
-    group.appendChild(reelsBtn);
+    group.appendChild(mpfsToggles);
     group.appendChild(stashBtn);
     group.appendChild(filterBtn);
     group.appendChild(historyBtn);
@@ -5004,6 +5154,7 @@ function attachFrameStepButtons() {
     group.appendChild(bmCluster);
 
     wrapper.appendChild(group);
+    scrayPaintMpfsToggles();
     scrayRelabelQuickBm();
     scrayPlaceBmCluster();
 
@@ -6807,7 +6958,7 @@ pendingDesktopSeekTime = null;
 });
 }
 }
-showPlayerFeedback(`${formatDuration(seekTime * 1000)}`, 'top-left');
+showPlayerFeedback(scrayScrubStamp(seekTime), 'top-left');
 };
 
 progressBar.addEventListener('mousedown', (e) => {
@@ -6916,7 +7067,7 @@ if (timestamp) {
 }
 
 window.plyrPlayer.currentTime = seekTime;
-showPlayerFeedback(`${formatDuration(seekTime * 1000)}`, 'top-left');
+showPlayerFeedback(scrayScrubStamp(seekTime), 'top-left');
 }, { passive: false });
 
 let pendingMobileSeekTime = null;
@@ -6966,7 +7117,7 @@ window.scrayScrubSeek.request(pendingMobileSeekTime);
 pendingMobileSeekTime = null;
 });
 }
-showPlayerFeedback(`${formatDuration(seekTime * 1000)}`, 'top-left');
+showPlayerFeedback(scrayScrubStamp(seekTime), 'top-left');
 }, { passive: false });
 
 progressBar.addEventListener('touchend', (e) => {
@@ -8501,7 +8652,7 @@ if (feedbackMsg) {
 window.plyrPlayer.on('ready', () => {
 setupPlayerKeyboardShortcuts();
 setupFrameStepKeyboardShortcuts(); // N/O frame-step keys (desktop)
-setupMpfsSwipeExit(); // swipe down to exit MPFS
+setupMpfsSwipeExit(); // MPFS: swipe up / down for the next / previous video (native 15.213)
 enableAnywhereScrubbing();
 attachStopButton();
 attachPIPButton(); // Add PIP button
@@ -10767,8 +10918,8 @@ function scrayWatchCountView(s) {
 
 /**
  * One timeupdate tick of the loaded video's session. Plyr's 'timeupdate' feeds
- * it, and so does the TikTok-style overlay (scray-reels.js), which plays in
- * its own <video> elements but is watched the same way.
+ * it. (TikTok mode's overlay fed it too, until native 15.213 folded that mode
+ * into MPFS.)
  */
 function scrayWatchStep(now) {
     const s = scrayWatchSession;
@@ -11037,107 +11188,8 @@ function scrayPlayImage(video, listContext = null, index = null, opts = {}) {
 }
 window.scrayPlayImage = scrayPlayImage;
 
-/**
- * TikTok mode (scray-reels.js): while it is armed every play goes to the
- * overlay instead of the Plyr player - it is a player mode like MPB, MPFS and
- * FLS (native 15.203). The list is the one the video was played from, cut down
- * to videos the web player can decode, in its own order; swiping walks it as
- * > and < do, wrapping at the ends. Like scrayPlayImage, each video shown becomes the playing file (green
- * row, history, and where < and > carry on from), and is watched the same way
- * (view count and time) through scrayWatchBegin / scrayWatchStep.
- */
-function scrayPlayReels(video, listContext = null, index = null, opts = {}) {
-    if (listContext === 'history') {
-        const placed = scrayPlaceHistoryPlay(video, index);
-        currentListContext = placed.context;
-        currentVideoIndex = placed.index;
-    } else {
-        currentListContext = listContext;
-        currentVideoIndex = index;
-    }
-    const R = window.scrayReels;
-    if (!R.canPlay(video)) {
-        R.toast("TikTok mode can't play this file type");
-        return false;
-    }
-    const fullList = (currentListContext !== null && Array.isArray(getVideoListByContext())) ? getVideoListByContext() : [];
-    const idOf = v => (v ? (v.oneDriveId ?? v.idFromAPI ?? v.filename ?? null) : null);
-    let vids = fullList.filter(v => R.canPlay(v));
-    let at = vids.indexOf(video);
-    if (at < 0 && idOf(video) != null) at = vids.findIndex(v => idOf(v) === idOf(video));
-    if (at < 0) { vids = [video]; at = 0; }
-    const toItem = v => ({
-        video: v,
-        name: (window.scrayStashDisplayName && window.scrayStashDisplayName(v)) || v.filename || v.name || '',
-        load: async () => { await refreshVideoBeforeUse(v); return v.downloadUrl; }
-    });
-    const items = vids.map(toItem);
-    // The main and random lists follow filters: tapping a tag in the title (or any filter / search change)
-    // makes what comes next come from the new list. A new array, or a new length, is a new list.
-    const live = currentListContext === 'main' || currentListContext === 'random';
-    const listNow = () => (Array.isArray(getVideoListByContext()) ? getVideoListByContext() : []);
-    let keyList = null, keyN = 0;
-    let first = true;
-    const opened = R.open({
-        items,
-        index: at,
-        startAt: opts && opts.startAt,
-        listKey: live ? () => {
-            const l = listNow();
-            if (l !== keyList || l.length !== keyN) { keyList = l; keyN = l.length; return {}; }   // a fresh token on change
-            return null;
-        } : null,
-        listItems: live ? () => listNow().filter(v => R.canPlay(v)).map(toItem) : null,
-        onShow: (it) => {
-            const v = it.video;
-            window.currentPlayingVideo = v;
-            if (!first) {
-                const li = listNow().indexOf(v);
-                if (li >= 0) currentVideoIndex = li;
-            }
-            window.scrayMarkPlayingRows?.();
-            if (typeof window.addToHistory === 'function') window.addToHistory(v, first ? listContext : currentListContext);
-            window.scrayWatchBegin(v, { count: true });
-            first = false;
-        }
-    });
-    console.log(`[player] ${video.filename || video.name} opened in TikTok mode (${at + 1}/${vids.length})`);
-    return opened;
-}
-window.scrayPlayReels = scrayPlayReels;
-
-// Into TikTok mode with the video on screen, from the same second - what the MPFS TT circle, the corner TT
-// and the orientation button's TikTok step all do (native 15.203). Turns the mode on. False (and the mode
-// left as it was) when nothing is loaded or the overlay can't take it; scray-reels.js then presses X.
-window.scrayReelsFromPlayer = function () {
-    const Rr = window.scrayReels, v = window.currentPlayingVideo;
-    if (!Rr || !v || Rr.isOpen() || !Rr.canPlay(v)) return false;
-    const t = (window.plyrPlayer && window.plyrPlayer.currentTime) || 0;
-    const wasArmed = Rr.armed();
-    Rr.arm();
-    const ok = scrayPlayReels(v, currentListContext, currentVideoIndex, { startAt: t });
-    if (!ok && !wasArmed) Rr.disarm();
-    return !!ok;
-};
-
-// TikTok mode's MPFS and FLS buttons: TikTok mode has already been switched off, so this plays the video in
-// the normal player from where it was, then goes portrait fullscreen (MPFS) like a double-tap would, or
-// landscape fullscreen (FLS) like the rotate button (native 15.203).
-window.scrayPlayFromReels = async function (video, t, mode = 'mpfs') {
-    if (!video) return;
-    const at = (t && t > 1) ? Math.floor(t) : null;
-    await playVideoInline(video, currentListContext || 'main', currentVideoIndex, at);
-    setTimeout(() => {
-        try {
-            if (mode === 'fls') {
-                if (!manualRotationActive) toggleManualRotation();   // enters fullscreen first if it isn't
-                return;
-            }
-            const fs = window.plyrPlayer && window.plyrPlayer.fullscreen;
-            if (fs && !fs.active) fs.enter();
-        } catch (e) { /* needs a tap on some browsers; the normal player is already playing */ }
-    }, 200);
-};
+// (native 15.213: TikTok mode's scrayPlayReels / scrayReelsFromPlayer / scrayPlayFromReels are gone -
+// the mode is folded into MPFS, see scrayMpfsNav.)
 
 async function playVideoInline(video, listContext = null, index = null, startAt = null, opts = {}) {
 // 🖼 A picture opens in the image viewer instead (native 15.133) - see scrayPlayImage.
@@ -11145,12 +11197,6 @@ async function playVideoInline(video, listContext = null, index = null, startAt 
 if (video && window.scrayImageViewer && typeof window.scrayIsImageFile === 'function' && window.scrayIsImageFile(video)) {
     window.scrayPlayRequestToken = (window.scrayPlayRequestToken || 0) + 1;
     return scrayPlayImage(video, listContext, index, opts);
-}
-// TikTok mode (scray-reels.js): while it is on, every play goes to its overlay - except a
-// wholesale-mode preview, which is a look and stays in the normal player.
-if (video && window.scrayReels && window.scrayReels.armed() && !(opts && opts.preview)) {
-    window.scrayPlayRequestToken = (window.scrayPlayRequestToken || 0) + 1;
-    return scrayPlayReels(video, listContext, index, opts);
 }
 // MPB: note where the played row is before any play-path scrolling (13.177).
 scrayKeepPlayedRowAbovePlayer(video);
@@ -12475,9 +12521,8 @@ window.playNextInCurrentList = playNextInCurrentList;
  * scrayDeleteSnapshot is taken when Delete is confirmed - BEFORE the file goes, while the list still has it, so
  * "the one after" is known - and is null when the file being deleted is not the one playing. After the delete
  * has gone through, scrayPlayAfterDelete plays that next video from the list as it now stands (the list has
- * shrunk by one, so the next one sits where the deleted one was). In TikTok mode "the next" is the overlay's
- * own next (random or in order, as it is set); the list walk is the fallback. A list of one has nothing to
- * move on to, and the player is left alone.
+ * shrunk by one, so the next one sits where the deleted one was). A list of one has nothing to
+ * move on to, and the player is left alone. (TikTok mode's own "next" went with the mode in native 15.213.)
  */
 window.scrayDeleteSnapshot = function (video) {
     const cur = window.currentPlayingVideo;
@@ -12485,8 +12530,7 @@ window.scrayDeleteSnapshot = function (video) {
     if (!video || !cur) return null;
     const same = (idOf(video) != null && idOf(video) === idOf(cur)) || (idOf(video) == null && video.filename && video.filename === cur.filename);
     if (!same) return null;
-    const reels = window.scrayReels;
-    let next = reels && reels.isOpen() ? reels.peekNext() : null;
+    let next = null;
     const ctx = currentListContext;
     if (!next && ctx !== null) {
         const list = getVideoListByContext();

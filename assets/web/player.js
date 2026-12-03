@@ -1612,13 +1612,21 @@ function applyManualRotationStyles() {
     // side) so the progress bar reads as a touch wider than the controls,
     // while no longer running edge-to-edge and getting clipped.
     const PROGRESS_BAR_FLS_INSET_PX = 70;
+    // ⚙️ Brought in further (native 15.215), the same as MPFS since 15.213 /
+    // 15.214 (--scray-progress-side-extra / --scray-progress-trim in
+    // style.css): 14px more each side, then 10% of the length that leaves
+    // trimmed off each end. The timestamp is in the bar's container, so it
+    // comes in with it. The FLS title still lines up with the 70px inset.
+    const PROGRESS_BAR_FLS_EXTRA_PX = 14;
+    const PROGRESS_BAR_FLS_TRIM = 0.1;
+    const flsBarPad = PROGRESS_BAR_FLS_INSET_PX + PROGRESS_BAR_FLS_EXTRA_PX;
     setImportantStyles(progressBar, {
         position: 'absolute',
         top: 'auto',
-        left: PROGRESS_BAR_FLS_INSET_PX + 'px',
+        left: `calc(${flsBarPad}px + (100% - ${flsBarPad * 2}px) * ${PROGRESS_BAR_FLS_TRIM})`,
         right: 'auto',
         bottom: progressBarBottomPx + 'px',
-        width: `calc(100% - ${PROGRESS_BAR_FLS_INSET_PX * 2}px)`,
+        width: `calc((100% - ${flsBarPad * 2}px) * ${1 - 2 * PROGRESS_BAR_FLS_TRIM})`,
         margin: '0',
         'z-index': '2147483647'
     });
@@ -3213,6 +3221,7 @@ function setupMpfsSwipeExit() {
     // wrapper carries it along. Controls, the bar and the clock stay put.
     let startX = 0, startY = 0, lastY = 0, lastT = 0, vY = 0;
     let tracking = false, decided = false, dragging = false;
+    let targets = null;                              // where up / down would go, fixed when the drag starts (15.215)
 
     const isMpfs = scrayIsMpfsNow;
 
@@ -3220,7 +3229,26 @@ function setupMpfsSwipeExit() {
         dragging = false;
         const el = scrayMpfsWrap();
         const dir = dy < 0 ? 1 : -1;                 // up = next, down = the one before
-        if (commit && scrayMpfsNav(dir, MPFS_SLIDE_MS)) {
+        const target = targets ? targets[String(dir)] : null;
+        const pre = scrayMpfsPreSlotFor(dir, target);
+        // 15.215: a preloaded preview slides into place with it and plays until the player has loaded.
+        const went = commit && scrayMpfsNav(dir, MPFS_SLIDE_MS,
+            { target, startAt: pre ? () => pre.el.currentTime : null });
+        if (went && pre) {
+            scrayMpfsSlideTo(el, dir > 0 ? '-100vh' : '100vh', true);
+            mpfsPre.root.style.display = 'block';
+            pre.el.style.transition = `transform ${MPFS_SLIDE_MS}ms cubic-bezier(.22,.8,.25,1)`;
+            pre.el.style.transform = 'translate3d(0, 0, 0)';
+            try { pre.el.currentTime = 0; } catch (e) { /* at the start already */ }
+            Promise.resolve(pre.el.play()).catch(() => { /* shows its first frame instead */ });
+            mpfsHandover = { slot: pre, until: Date.now() + MPFS_SLIDE_IN_WINDOW_MS };
+            setTimeout(() => {
+                if (mpfsHandover && !window.fullscreenReloadActive) scrayMpfsHandoverIfPending();
+            }, MPFS_SLIDE_MS + 1800);
+            return;
+        }
+        if (went) {
+            scrayMpfsPreRetreat();
             scrayMpfsSlideTo(el, dir > 0 ? '-100vh' : '100vh', true);
             mpfsSlideIn = { dir, until: Date.now() + MPFS_SLIDE_IN_WINDOW_MS };
             // Nothing loaded after all (the list was empty, say): bring the picture back.
@@ -3230,7 +3258,8 @@ function setupMpfsSwipeExit() {
             return;
         }
         scrayMpfsSlideTo(el, '0px', true);
-        setTimeout(() => { if (!dragging && !mpfsSlideIn) scrayMpfsSlideClear(); }, MPFS_SLIDE_MS + 30);
+        scrayMpfsPreRetreat();
+        setTimeout(() => { if (!dragging && !mpfsSlideIn && !mpfsHandover) scrayMpfsSlideClear(); }, MPFS_SLIDE_MS + 30);
     };
     const cancelDrag = () => { tracking = false; if (dragging) endDrag(0, false); };
 
@@ -3239,7 +3268,7 @@ function setupMpfsSwipeExit() {
         tracking = false; decided = false;
         if (!isMpfs()) return;
         if (e.touches.length !== 1) return;
-        if (mpfsSlideIn) return;                     // still sliding to the next one
+        if (mpfsSlideIn || mpfsHandover) return;     // still sliding to the next one
 
         // Don't even arm tracking in the tail of a pinch: the last finger of
         // a two-finger gesture can land a fresh single-touch touchstart.
@@ -3282,10 +3311,12 @@ function setupMpfsSwipeExit() {
             if (Math.abs(dy) < Math.abs(dx) * 1.2) { tracking = false; return; }
             dragging = true;
             document.body.classList.add('scray-mpfs-swiping');
+            targets = { '1': scrayMpfsTargetFor(1), '-1': scrayMpfsTargetFor(-1) };
         }
         const now = Date.now();
         if (now - lastT >= 8) { vY = (t.clientY - lastY) / (now - lastT); lastY = t.clientY; lastT = now; }   // over 8ms at least, or one quick event reads as a flick
         scrayMpfsSlideTo(scrayMpfsWrap(), dy + 'px', false);
+        scrayMpfsPreFollow(dy, targets);
     }, { passive: true });
 
     document.addEventListener('touchend', (e) => {
@@ -3390,19 +3421,55 @@ function scrayMpfsRandomOrder() {
     try { return localStorage.getItem(MPFS_NAV_ORDER_KEY) !== 'ordered'; } catch (e) { return true; }
 }
 
-function scrayMpfsNavPlay(entry) {
+function scrayMpfsNavPlay(entry, startAt = null) {
     mpfsNavExpectId = scrayMpfsNavId(entry.video);
-    Promise.resolve(window.inlineVideoPlayer?.play(entry.video, entry.ctx, entry.idx))
+    const at = (typeof startAt === 'number' && startAt > 0.3) ? startAt : null;
+    Promise.resolve(window.inlineVideoPlayer?.play(entry.video, entry.ctx, entry.idx, at))
         .catch(err => console.warn('[mpfs-nav] play failed:', err));
+}
+
+// ---- where a swipe goes (native 15.215) --------------------------------
+// Worked out before the swipe, so the video can be preloaded and shown
+// sliding in. In order: the list's next / previous, wrapping, exactly as >
+// and < walk it. Random: up is the way forward after going back, else X's
+// pick made ahead of time (scrayRandomFilteredPick); down is the last video
+// swiped away from. Null where it can't be known yet - the swipe then does
+// what 15.214 did (X / > / <, and a slide-in once loaded).
+let mpfsRandomPick = null;     // { video, ctx, idx, forId } - X's pick for after the video now playing
+
+function scrayMpfsTargetFor(dir) {
+    const cur = window.currentPlayingVideo;
+    if (!scrayMpfsRandomOrder()) {
+        const ctx = currentListContext;
+        const list = ctx === null ? (paginationState?.allVideos || []) : getVideoListByContext();
+        if (!Array.isArray(list) || !list.length) return null;
+        if (ctx === null || currentVideoIndex === null) return { video: list[0], ctx: 'main', idx: 0, kind: 'list' };
+        const walkFrom = (ctx === 'main' || ctx === 'bookmarks') ? scrayPlayingIndexIn(list) : currentVideoIndex;
+        const i = (((walkFrom + dir) % list.length) + list.length) % list.length;
+        return list[i] ? { video: list[i], ctx, idx: i, kind: 'list' } : null;
+    }
+    const fwdLive = !(mpfsNavExpectId !== null && scrayMpfsNavId(cur) !== mpfsNavExpectId);
+    if (dir > 0) {
+        if (fwdLive && mpfsNavFwd.length) return { ...mpfsNavFwd[mpfsNavFwd.length - 1], kind: 'fwd' };
+        const p = mpfsRandomPick;
+        if (!p || p.forId !== scrayMpfsNavId(cur)) return null;
+        // Still in the list as it stands (a filter may have changed since the pick).
+        const pool = paginationState?.allVideos;
+        if (Array.isArray(pool) && pool.length && !pool.some(v => scrayMpfsNavId(v) === scrayMpfsNavId(p.video))) return null;
+        return { ...p, kind: 'random' };
+    }
+    return mpfsNavBack.length ? { ...mpfsNavBack[mpfsNavBack.length - 1], kind: 'back' } : null;
 }
 
 /**
  * dir +1 = the next video (swipe up), -1 = the one before (swipe down).
  * Decides at once whether there is anywhere to go - false (with the reason
  * shown) when not, so the picture springs back - and moves after delayMs
- * (the slide off the screen, native 15.214).
+ * (the slide off the screen, native 15.214). opts.target is the video the
+ * swipe showed sliding in (15.215); opts.startAt() says where its preview
+ * had got to, so the player starts there.
  */
-function scrayMpfsNav(dir, delayMs = 0) {
+function scrayMpfsNav(dir, delayMs = 0, opts = {}) {
     const now = Date.now();
     if (now - mpfsNavLastAt < MPFS_NAV_COOLDOWN_MS) return false;
     if (scrayMpfsRandomOrder() && dir < 0 && !mpfsNavBack.length) {
@@ -3410,27 +3477,37 @@ function scrayMpfsNav(dir, delayMs = 0) {
         return false;
     }
     mpfsNavLastAt = now;
+    const target = opts.target || null;
     setTimeout(() => {
         try {
             const cur = window.currentPlayingVideo;
+            const startAt = typeof opts.startAt === 'function' ? opts.startAt() : null;
             if (!scrayMpfsRandomOrder()) {
                 window.lastPlayLabel = dir > 0 ? 'Next in List' : 'Previous in List';
                 showPlayerFeedback(dir > 0 ? '⬆ Next' : '⬇ Previous', 'top-left');
-                if (dir > 0) playNextInCurrentList(); else playPreviousInCurrentList();
+                if (target && target.kind === 'list') scrayMpfsNavPlay(target, startAt);
+                else if (dir > 0) playNextInCurrentList(); else playPreviousInCurrentList();
                 return;
             }
             // Something else played since the last swipe: the way forward no longer leads anywhere.
             if (mpfsNavExpectId !== null && scrayMpfsNavId(cur) !== mpfsNavExpectId) mpfsNavFwd.length = 0;
             const here = cur ? { video: cur, ctx: currentListContext, idx: currentVideoIndex } : null;
+            const same = e => e && target && scrayMpfsNavId(e.video) === scrayMpfsNavId(target.video);
             if (dir > 0) {
                 if (here) {
                     mpfsNavBack.push(here);
                     if (mpfsNavBack.length > MPFS_NAV_BACK_MAX) mpfsNavBack.shift();
                 }
                 const f = mpfsNavFwd.pop();
-                if (f) { showPlayerFeedback('⬆ Next', 'top-left'); scrayMpfsNavPlay(f); return; }
+                if (f) { showPlayerFeedback('⬆ Next', 'top-left'); scrayMpfsNavPlay(f, same(f) ? startAt : null); return; }
                 showPlayerFeedback('🔀 Random', 'top-left');
                 window.lastPlayLabel = 'Random';
+                if (target && target.kind === 'random') {
+                    mpfsRandomPick = null;
+                    window.scrayNoteRandomPlay?.(target.video);      // as X records its own picks
+                    scrayMpfsNavPlay(target, startAt);
+                    return;
+                }
                 mpfsNavExpectId = null;
                 document.getElementById('playRandomFilteredBtn')?.click();
                 return;
@@ -3439,11 +3516,188 @@ function scrayMpfsNav(dir, delayMs = 0) {
             if (!b) { showPlayerFeedback('Nothing before this one', 'top-left'); return; }
             if (here) mpfsNavFwd.push(here);
             showPlayerFeedback('⬇ Previous', 'top-left');
-            scrayMpfsNavPlay(b);
+            scrayMpfsNavPlay(b, same(b) ? startAt : null);
         } catch (err) {
             console.warn('[mpfs-nav] failed:', err);
         }
     }, delayMs);
+    return true;
+}
+
+// ---- preloading the next and previous video (native 15.215) --------------
+// As TikTok mode did: two hidden <video>s hold the video an up-swipe would go
+// to (preload="auto", so its start is buffered) and the one a down-swipe
+// would go to (metadata only). They are loaded once the video on screen is
+// playing, so they don't compete with it. During a drag the matching one
+// rides in from below / above with the finger; on a committed swipe it
+// slides into place and plays (muted) while the real player loads the same
+// video behind it, from the second the preview has reached. When the player
+// is up (endFullscreenReload) it is lined up with the preview and the preview
+// goes - scrayMpfsHandoverIfPending. Pictures and the formats only VLC plays
+// aren't previewed: those swipes slide in once loaded, as in 15.214.
+const MPFS_PRE_NO_PLAY = new Set(['mkv', 'wmv', 'avi', 'flv', 'mpg', 'mpeg', 'rm', 'rmvb', 'asf',
+                                  'f4v', 'vob', 'divx', 'ogv', 'mts', 'm2v']);   // as SCRAY_UNPLAYABLE_EXT
+const MPFS_PRE_DELAY_MS = 600;         // ⚙️ after the video on screen starts playing
+const MPFS_HANDOVER_SYNC_S = 0.35;     // ⚙️ the player is moved to the preview's time if further apart than this
+let mpfsPre = null;                    // { root, slots: { '1': slot, '-1': slot } }
+let mpfsHandover = null;               // { slot, until } - a preview standing in until the player is up
+let mpfsPrepareT = 0;
+
+function scrayMpfsPreviewable(v) {
+    if (!v) return false;
+    if (typeof window.scrayIsImageFile === 'function' && window.scrayIsImageFile(v)) return false;
+    return !MPFS_PRE_NO_PLAY.has(String(v.filename || '').split('.').pop().toLowerCase());
+}
+
+function scrayMpfsPreBuild() {
+    if (mpfsPre && mpfsPre.root.isConnected) return mpfsPre;
+    const root = document.createElement('div');
+    root.id = 'scrayMpfsPre';
+    // Above the reload mask (2147483000) and the loading spinner (2147483001).
+    root.style.cssText = 'position:fixed;inset:0;z-index:2147483002;pointer-events:none;display:none;overflow:hidden;background:transparent;';
+    const mk = () => {
+        const el = document.createElement('video');
+        el.className = 'scray-mpfs-pre';
+        el.muted = true;
+        el.playsInline = true;
+        el.setAttribute('playsinline', '');
+        el.setAttribute('webkit-playsinline', '');
+        el.setAttribute('disablepictureinpicture', '');
+        el.preload = 'none';
+        el.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:center;' +
+            'background:#000;transform:translate3d(0,100vh,0);will-change:transform;';
+        root.appendChild(el);
+        return { el, key: null, tok: 0 };
+    };
+    mpfsPre = { root, slots: { '1': mk(), '-1': mk() } };
+    document.body.appendChild(root);
+    return mpfsPre;
+}
+
+function scrayMpfsPreDrop() {
+    if (!mpfsPre) return;
+    Object.values(mpfsPre.slots).forEach(sl => {
+        sl.tok++; sl.key = null;
+        try { sl.el.pause(); } catch (e) { /* fine */ }
+        sl.el.removeAttribute('src');
+        try { sl.el.load(); } catch (e) { /* nothing loaded */ }
+    });
+    mpfsPre.root.style.display = 'none';
+}
+
+/** A slot holding target's video, loaded enough to show, or null. */
+function scrayMpfsPreSlotFor(dir, target) {
+    if (!mpfsPre || !target) return null;
+    const sl = mpfsPre.slots[String(dir)];
+    if (!sl || !sl.el.getAttribute('src') || sl.key !== scrayMpfsNavId(target.video)) return null;
+    return sl;
+}
+
+async function scrayMpfsPrepare() {
+    if (!scrayIsMpfsNow() || mpfsHandover || mpfsSlideIn) return;
+    const cur = window.currentPlayingVideo;
+    if (!cur) return;
+    const curId = scrayMpfsNavId(cur);
+    if (scrayMpfsRandomOrder() && !(mpfsRandomPick && mpfsRandomPick.forId === curId) &&
+        typeof window.scrayRandomFilteredPick === 'function') {
+        try {
+            const p = await window.scrayRandomFilteredPick();
+            if (p && p.video && window.currentPlayingVideo === cur && scrayMpfsNavId(p.video) !== curId) {
+                mpfsRandomPick = { video: p.video, ctx: 'main', idx: p.index, forId: curId };
+            }
+        } catch (e) { /* X picks at the swipe instead */ }
+    }
+    if (window.currentPlayingVideo !== cur || !scrayIsMpfsNow()) return;
+    const P = scrayMpfsPreBuild();
+    for (const dir of [1, -1]) {
+        const sl = P.slots[String(dir)];
+        const t = scrayMpfsTargetFor(dir);
+        const key = t && scrayMpfsPreviewable(t.video) && scrayMpfsNavId(t.video) !== curId ? scrayMpfsNavId(t.video) : null;
+        if (key && key === sl.key && sl.el.getAttribute('src')) continue;      // already holding it
+        const my = ++sl.tok;
+        sl.key = null;
+        try { sl.el.pause(); } catch (e) { /* fine */ }
+        sl.el.removeAttribute('src');
+        try { sl.el.load(); } catch (e) { /* nothing loaded */ }
+        if (!key) continue;
+        let url = null;
+        try {
+            const fresh = await refreshVideoBeforeUse(t.video);
+            url = (fresh && fresh.downloadUrl) || t.video.downloadUrl;
+        } catch (e) { console.warn('[mpfs-pre] no link:', e && e.message); continue; }
+        if (sl.tok !== my || !url) continue;
+        sl.key = key;
+        sl.el.preload = dir > 0 ? 'auto' : 'metadata';
+        sl.el.src = url;
+        try { sl.el.load(); } catch (e) { /* loads anyway */ }
+    }
+}
+
+function scrayMpfsPrepareSoon(ms = MPFS_PRE_DELAY_MS) {
+    clearTimeout(mpfsPrepareT);
+    mpfsPrepareT = setTimeout(() => { scrayMpfsPrepare().catch(err => console.warn('[mpfs-pre]', err)); }, ms);
+}
+
+// The player's video started: line up the next ones (MPFS), or let them go (anywhere else).
+// 'playing' doesn't bubble - a capture listener on document still sees it.
+document.addEventListener('playing', e => {
+    const t = e.target;
+    if (!t || t.tagName !== 'VIDEO' || t.classList.contains('scray-mpfs-pre')) return;
+    if (scrayIsMpfsNow()) scrayMpfsPrepareSoon();
+    else if (mpfsPre && !mpfsHandover) scrayMpfsPreDrop();
+}, true);
+
+/** During a drag: the preview for the way the finger is going rides in with it. */
+function scrayMpfsPreFollow(dy, targets) {
+    if (!mpfsPre) return;
+    const dir = dy < 0 ? 1 : -1;
+    const sl = scrayMpfsPreSlotFor(dir, targets && targets[String(dir)]);
+    const other = mpfsPre.slots[String(-dir)];
+    other.el.style.transition = 'none';
+    other.el.style.transform = `translate3d(0, ${-dir * 100}vh, 0)`;
+    if (!sl) { mpfsPre.root.style.display = 'none'; return; }
+    mpfsPre.root.style.display = 'block';
+    sl.el.style.transition = 'none';
+    sl.el.style.transform = `translate3d(0, calc(${dir * 100}vh + ${dy}px), 0)`;
+}
+
+/** The drag fell short: the preview goes back where it came from. */
+function scrayMpfsPreRetreat() {
+    if (!mpfsPre || mpfsPre.root.style.display === 'none') return;
+    Object.entries(mpfsPre.slots).forEach(([d, sl]) => {
+        sl.el.style.transition = `transform ${MPFS_SLIDE_MS}ms cubic-bezier(.22,.8,.25,1)`;
+        sl.el.style.transform = `translate3d(0, ${Number(d) * 100}vh, 0)`;
+    });
+    setTimeout(() => { if (mpfsPre && !mpfsHandover) mpfsPre.root.style.display = 'none'; }, MPFS_SLIDE_MS + 30);
+}
+
+/**
+ * The player is up after a previewed swipe (endFullscreenReload, just before
+ * the mask lifts): put the real picture back in place under the preview, line
+ * the player up with where the preview has got to, then take the preview away.
+ * True when there was a handover to do.
+ */
+function scrayMpfsHandoverIfPending() {
+    const h = mpfsHandover;
+    if (!h) return false;
+    mpfsHandover = null;
+    scrayMpfsSlideClear();
+    const pv = h.slot.el;
+    const finish = () => {
+        if (mpfsPre && !mpfsHandover) mpfsPre.root.style.display = 'none';
+        try { pv.pause(); } catch (e) { /* fine */ }
+        pv.style.transition = 'none';
+        pv.style.transform = 'translate3d(0, 100vh, 0)';
+        h.slot.key = null;                 // it holds the video now playing; the next prepare refills it
+        scrayMpfsPrepareSoon();
+    };
+    if (Date.now() > h.until || !scrayIsMpfsNow()) { finish(); return true; }
+    try {
+        const pl = window.plyrPlayer;
+        const t = pv.currentTime;
+        if (pl && isFinite(t) && t > 0 && Math.abs((pl.currentTime || 0) - t) > MPFS_HANDOVER_SYNC_S) pl.currentTime = t;
+    } catch (e) { /* the player carries on from where it started */ }
+    setTimeout(finish, 150);
     return true;
 }
 
@@ -3477,6 +3731,7 @@ function scrayToggleMpfsOrder() {
     mpfsNavFwd.length = 0;
     scrayPaintMpfsToggles();
     showPlayerFeedback(goRandom ? '🔀 Random order' : '➡️ In order', 'top-left');
+    scrayMpfsPrepareSoon(50);
 }
 
 function scrayToggleMpfsOrient() {
@@ -3489,6 +3744,8 @@ function scrayToggleMpfsOrient() {
     if (typeof window.syncOrientationToggleLabel === 'function') window.syncOrientationToggleLabel();
     scrayPaintMpfsToggles();
     showPlayerFeedback(MPFS_ORIENT_TXT[m], 'top-left');
+    mpfsRandomPick = null;                    // picked from the list before the filter changed
+    scrayMpfsPrepareSoon(400);                // once the list has redrawn
 }
 // The filter changed some other way (the list row's button, the filter panel): the circle follows.
 document.addEventListener('change', e => {
@@ -10717,7 +10974,7 @@ function beginFullscreenReload() {
 
 function endFullscreenReload() {
     // MPFS swipe (native 15.214): the new video slides in as the mask lifts.
-    try { scrayMpfsSlideInIfPending(); } catch (e) { scrayMpfsSlideClear(); }
+    try { if (!scrayMpfsHandoverIfPending()) scrayMpfsSlideInIfPending(); } catch (e) { scrayMpfsSlideClear(); }
     clearTimeout(fullscreenReloadSafetyTimer);
     fullscreenReloadSafetyTimer = null;
     window.fullscreenReloadActive = false;

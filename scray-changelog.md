@@ -4,6 +4,18 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### native 15.215 — test: FLS shorter bar, MPFS swipe preload
+<!-- 2026-12-03T21:01Z -->
+- **Asked:** the shorter progress bar was meant for FLS. Keep MPFS's bar as 15.213 / 15.214 left it, and make FLS's match. And in the merged TikTok mode (MPFS swipes), preload the start of the next video so the swipe is smooth.
+- **FLS progress bar (`player.js`, `applyManualRotationStyles`):** the same as MPFS now. 14px more each side than the old 70px inset (⚙️ `PROGRESS_BAR_FLS_EXTRA_PX`), then 10% of the remaining length off each end (⚙️ `PROGRESS_BAR_FLS_TRIM`). The timestamp is in the bar's container, so it comes in too. MPFS's and MPB's bars are left as 15.214 made them. The FLS title still lines up with the old 70px inset (`FLS_TITLE_EDGE_INSET_PX`), not the bar's new start.
+- **Swipe preload (`player.js`):** as TikTok mode did, two hidden `<video>`s (`#scrayMpfsPre`) hold what a swipe would go to. *Up* gets `preload="auto"`, so its start is buffered; *down* gets metadata only. They load 600ms after the video on screen starts playing, so they don't compete with it, and are dropped when a video plays outside MPFS.
+  - **What a swipe goes to is now worked out beforehand** (`scrayMpfsTargetFor`). In order: the list's next / previous, wrapping, as > and < walk it. Random: up is the way forward after going back, otherwise X's pick made ahead of time. That pick comes from the new `scrayRandomFilteredPick` in `randomiser.js`, using X's own rule (the list as it stands, minus the last ten played). It is recorded as played (`scrayNoteRandomPlay`) only when it plays, and dropped if a filter change takes it out of the list. Down is the last video swiped away from.
+  - **During a drag** the preview for that direction rides in from below / above with the finger. **On a swipe** it slides into place and plays, muted, while the real player loads the same video behind the reload mask, starting from the second the preview has reached. When the player is up (`endFullscreenReload`), it is moved to the preview's time if they're more than 0.35s apart, the preview is removed, and the sound comes from the player.
+  - Pictures, the formats only VLC plays, and swipes made before anything has preloaded fall back to 15.214's behaviour: the new video slides in once loaded.
+- **Watch for:** the preview is muted, so the first moment after a swipe (until the player takes over, typically under a second) has no sound. If iOS ignores `preload="auto"` for the hidden video, the swipe still slides but may show black or a still frame briefly.
+- **Tested:** `node --check`. The swipe code was run in jsdom with stubbed players: random preloads X's pick, the swipe slides the preview in and plays the pick with the pick noted, the handover clears the overlay and the picture, the next preparation fills the down slot with the video swiped away from, and in order the slots hold the list's next / previous and a down-swipe plays the previous. Not tried on the phone. Smoothness and buffering need the device.
+- **Files:** `assets/web/player.js`, `randomiser.js`, `VERSION`.
+
 ### native 15.214 — test: MPFS swipe slide, shorter bar, scrub readout left
 <!-- 2026-12-03T20:27Z -->
 - **Asked:** after 15.213, three more changes. Make MPFS swipes physically move the video, as TikTok mode did. Bring the progress bar in further, trimming 10% of its length off each end. Move the scrub time and % readout to the left so it doesn't cover the clock.

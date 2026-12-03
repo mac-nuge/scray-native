@@ -4,6 +4,22 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### native 15.213 — test: MPFS swipe nav and toggles, scrub pct, bar inset
+<!-- 2026-12-03T20:17Z -->
+- **Asked:** three player changes in Native. Bring the progress bar in a bit at the ends, more like Picker's. Show % elapsed next to the time while scrubbing. Fold TikTok mode into MPFS: keep MPFS, and add TikTok mode's swipe up / down between videos and its order and orientation toggles.
+- **Progress bar (`style.css`, new block at the end):** in MPB and MPFS the bar's container gets 14px more side padding (⚙️ `--scray-progress-side-extra`), so the bar stops further from the screen's edges. Done as padding so the timestamp above and the bookmark labels below come in with it. FLS keeps its own 70px inset. **Found:** Picker's and Native's bar CSS is the same, so this makes Native's shorter than the code says Picker's is. If it should go further in, or less, that one variable is the knob.
+- **% elapsed (`player.js`, `scrayScrubStamp`):** every scrub's feedback box (anywhere-scrub, paused jog, dragging the progress bar) now reads e.g. `12:34 · 37%`. Whole percent. The always-on played / left timestamp is unchanged.
+- **TikTok mode folded into MPFS (`player.js`, `scrayMpfsNav`):**
+  - **Swipe up** in MPFS plays the next video, **swipe down** the one before. This takes over swipe down, which used to *exit* MPFS. The double tap's fullscreen quarter and the ⛶ button still exit.
+  - **🔀 / ➡️ circle:** random or in order. It uses TikTok mode's saved setting (`scray_reels_order`), so it starts as TikTok mode was left. Random is the default. *In order:* up and down are > and < (the list the video was played from, wrapping at the ends). *Random:* up is X (random from the filtered list). Down goes back through the videos swiped away from, newest first (up to 50). Swiping up again after going back retraces them before drawing a new random one. Playing something any other way (a circle, the list) drops the way forward.
+  - **▯▭ / ▭ / ▯ circle:** the page's orientation filter (All > Landscape > Portrait), the same as the list row's orientation button, so X and > follow it straight away. Blue while a filter is on. It stays set after MPFS ends, and changing the filter elsewhere updates the circle.
+  - The two circles sit where TT was, side by side above the right-hand end of the circle row, MPFS only, and fade with the other circles.
+  - The swipe plays are deferred off the touch stack and limited to one per 700ms. MPFS survives the change of video through the existing fullscreen restore in `playVideoInline`.
+- **TikTok mode removed:** `scray-reels.js` is deleted and no longer loaded. The corner TT button, the MPFS TT circle, the orientation button's TikTok step, and the overlay's hooks in `player.js`, `ui.js` and `disguise.js` are gone. Its MPFS/FLS hand-back and its own "next after delete" went with it. Picker's copy of TikTok mode is untouched.
+- **Watch for:** an old note in `player.js` says a swipe-triggered video change once froze WKWebView. The X and > circles already change video from a touch without trouble, and this goes through the same paths after a `setTimeout`, so it shouldn't recur. If a swipe ever leaves the player stuck, that is the first place to look.
+- **Tested:** `node --check` on every changed script. The swipe-navigation and toggle code was run in jsdom with stubbed players: random up / down / back / forward, in order calling > and <, the order toggle saved, the orientation cycle, and the % stamp. Not tried on the phone. The swipe gesture itself and how the circles look need the device.
+- **Files:** `assets/web/player.js`, `style.css`, `randomiser.js`, `ui.js`, `disguise.js`, `index.html`, `scray-reels.js` (deleted), `VERSION`.
+
 ### picker 15.152 / native 15.212 / browse 15.386 — test: Rename suggested button
 <!-- 2026-12-03T19:52Z -->
 - **Asked:** wherever a suggested name is offered, a **Rename suggested** button beside Rename that does the rename in one tap, instead of Use suggested then Rename.

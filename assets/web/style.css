@@ -2434,22 +2434,30 @@ white-space: nowrap;
 overflow: hidden;
 }
 
-/* ⚙️ TT circle (native 15.189): switches the playing video to TikTok mode. MPFS only - FLS and MPB do not show it.
-   Out of the row's flow, sitting just above its right-hand end: the row of nine already fills a phone's
-   width, so a tenth circle in it would run off the left edge. A child of the group, so it fades with the
-   controls and obeys the same pointer-events rules as the other circles. */
-.plyr-frame-step-group > .plyr-frame-reels {
+/* ⚙️ MPFS ORDER + ORIENTATION CIRCLES (native 15.213, where the TT circle was since 15.189).
+   TikTok mode folded into MPFS: ▯▭ cycles the orientation filter, 🔀 / ➡️ sets whether a swipe up plays
+   a random video or the next in the list (scrayMpfsNav in player.js). MPFS only - FLS and MPB do not show
+   them. Out of the row's flow, side by side just above its right-hand end: the row of nine already fills
+   a phone's width. Inside the group, so they fade with the controls and obey the same pointer-events and
+   scrub rules as the other circles. */
+.plyr-frame-mpfs-toggles {
 display: none;
 }
-body.portrait-fullscreen:not(.manual-rotate-landscape) .plyr-frame-step-group > .plyr-frame-reels {
+body.portrait-fullscreen:not(.manual-rotate-landscape) .plyr-frame-step-group > .plyr-frame-mpfs-toggles {
 display: flex;
+gap: 5px;
 position: absolute;
 right: 0;
 bottom: calc(100% + 5px);
-font-size: 11px;
-letter-spacing: -0.3px;
-color: rgba(255, 255, 255, 0.7);
+}
+.plyr-frame-mpfs-toggles .plyr-frame-step {
+font-size: 12px;
+letter-spacing: -0.5px;
+color: rgba(255, 255, 255, 0.85);
 background: rgba(233, 30, 99, 0.35);
+}
+.plyr-frame-mpfs-toggles .plyr-frame-orient.is-on {
+background: rgba(0, 123, 255, 0.55);   /* blue while a filter is on, as the list row's button */
 }
 
 /* ⚙️ FLS CIRCLES 1.2x (native 15.86). Every circle in FLS - the row and the BM
@@ -8616,3 +8624,26 @@ body.fullscreen-active:not(.fls-peek) #bulkActionBar { display: none !important;
 .scray-cloud-umbrella                           { font-weight: 600; }
 .scray-cloud-umbrella-video.is-on               { background: #546e7a; border-color: #546e7a; color: #fff; }
 .scray-cloud-umbrella-image.is-on               { background: #d81b60; border-color: #d81b60; color: #fff; }
+
+/* =========================================
+   ⚙️ PROGRESS BAR BROUGHT IN AT THE ENDS (native 15.213)
+   MPB and MPFS: the bar stops further short of the screen's edges, more like
+   Picker's, so its ends sit clear of the phone's rounded corners. The extra
+   goes on the container's side padding, so the timestamp above (lined up
+   with the bar's start) and the bookmark labels below come in with it.
+   ⚙️ --scray-progress-side-extra: how much further in, each side. FLS keeps
+   its own inline inset (PROGRESS_BAR_FLS_INSET_PX in player.js).
+   ========================================= */
+:root {
+--scray-progress-side-extra: 14px;
+}
+@media (max-width: 768px) {
+body.portrait-inline:not(.manual-rotate-landscape):not(.portrait-mini):not(.landscape-mini) #permanentProgressBar {
+padding-left: calc(10px + var(--scray-progress-side-extra)) !important;
+padding-right: calc(10px + var(--scray-progress-side-extra)) !important;
+}
+body.portrait-fullscreen:not(.manual-rotate-landscape) #permanentProgressBar {
+padding-left: calc(20px + var(--scray-progress-side-extra)) !important;
+padding-right: calc(20px + var(--scray-progress-side-extra)) !important;
+}
+}

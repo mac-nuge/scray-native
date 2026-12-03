@@ -4,6 +4,17 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### native 15.217 — test: MPFS swipe without the pause
+<!-- 2026-12-03T22:55Z -->
+- **Reported:** 15.215's preloading didn't seem to work: there was still a pause between videos on an MPFS swipe.
+- **Likely causes (`player.js`), all three fixed:**
+  1. **The previews never buffered.** Their layer (`#scrayMpfsPre`) was `display:none` except during a drag, and iOS WebKit doesn't buffer media in a layer that isn't laid out. `preload="auto"` on iOS also stops at metadata anyway. So the swipe showed a video that only started loading then. The layer is now always laid out, with the previews parked a screen away and taking no taps. Each preview (next and previous) plays muted, off screen, for 400ms (⚙️ `MPFS_PRE_WARM_MS`) to buffer its start and decode its first frame, then rewinds and waits.
+  2. **The handover was on a fixed timer.** The preview was removed 150ms after the mask lifted, while the player was often still seeking or buffering: that was the visible pause. Now the player is sent 0.4s ahead of the preview (⚙️ `MPFS_HANDOVER_LEAD_S`), the preview plays on, and the switch happens when the player is really playing at or past the preview's point (not paused, not seeking, enough buffered). It gives up after 3s at most (⚙️ `MPFS_HANDOVER_MAX_MS`).
+  3. **The player started wherever it liked.** A preview under 0.3s in passed no start time, so the player could jump to the file's saved resume point first. A previewed swipe now always starts the player explicitly where the preview is.
+- **Also:** the next videos are lined up 150ms after the one on screen starts playing (was 600ms), so a quick swipe isn't too early for them. The previous slot now preloads fully too. Nothing re-lines up the previews while one is still on screen waiting for the handover.
+- **Tested:** `node --check`. In jsdom with stubbed players: the preview is shown and played on a swipe, the player is started at the preview's time, the handover waits and then clears, and the next / previous previews are refilled after it. Not tried on the phone. Whether iOS now buffers the hidden previews, and how the switch feels, need the device. If there's still a gap, the console's `[mpfs-pre]` lines are the place to look.
+- **Files:** `assets/web/player.js`, `VERSION`.
+
 ### picker 15.153 / native 15.216 / browse 15.390 — test: Accept on every scene when browsing from a file
 <!-- 2026-12-03T22:08Z -->
 - **Asked:** when browsing StashDB from a video's Stash attempt, show the match button on every scene, including on a studio's or performer's page, since those scenes are already compared with the video (length etc.).

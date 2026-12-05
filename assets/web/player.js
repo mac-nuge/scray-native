@@ -3241,13 +3241,18 @@ function setupMpfsSwipeExit() {
         const el = scrayMpfsWrap();
         // native 15.220: swipe down closes the video (leaves MPFS) again, as before 15.213. Only up moves on.
         if (dy > 0) {
-            if (commit && window.plyrPlayer?.fullscreen?.active) {
+            if (commit && (window.plyrPlayer?.fullscreen?.active || window.fullscreenReloadActive)) {
                 scrayMpfsAbortHandover();
                 if (mpfsLiveSlot) scrayMpfsParkLive(mpfsLiveSlot, 0);
                 mpfsSlideIn = null;
                 scrayMpfsSlideClear();
                 scrayMpfsPreDrop();
-                window.plyrPlayer.fullscreen.exit();
+                // 15.223: leaving is final - a reload still under way doesn't take it back into MPFS.
+                window.scrayMpfsExitAskedAt = Date.now();
+                window.scrayFsReloadPlain = false;
+                if (window.plyrPlayer.fullscreen.active) window.plyrPlayer.fullscreen.exit();
+                else window.fullscreenExitCleanupDeferred = true;
+                if (window.fullscreenReloadActive) window.endFullscreenReload?.();
                 showPlayerFeedback('⛶ Exit Fullscreen', 'top-left');
                 return;
             }
@@ -11273,8 +11278,10 @@ function restoreLoadingOverlay() {
 }
 
 function beginFullscreenReload() {
+    // 15.223: a reload already under way (a quick second swipe) keeps what the first one saw - the
+    // transient exit may already have been deferred, and forgetting it would skip the teardown later.
+    if (!window.fullscreenReloadActive) window.fullscreenExitCleanupDeferred = false;
     window.fullscreenReloadActive = true;
-    window.fullscreenExitCleanupDeferred = false;
 
     if (!document.getElementById('fullscreenReloadMask')) {
         const mask = document.createElement('div');
@@ -11334,6 +11341,17 @@ function endFullscreenReload() {
     document.getElementById('fullscreenReloadMask')?.remove();
     restoreLoadingOverlay();
     document.body.classList.remove('scray-no-loading-card');
+
+    // 15.223: an MPFS reload that ends with MPFS not back (the source swap dropped it and nothing
+    // re-entered) goes back in, rather than leaving MPFS - unless a swipe down asked to leave.
+    const wantMpfs = !!window.scrayFsReloadPlain && !manualRotationActive && !!window.currentPlayingVideo;
+    window.scrayFsReloadPlain = false;
+    if (wantMpfs && window.plyrPlayer?.fullscreen && !window.plyrPlayer.fullscreen.active) {
+        console.log('MPFS not restored after reload - going back in');
+        window.fullscreenExitCleanupDeferred = false;
+        try { window.plyrPlayer.fullscreen.enter(); } catch (e) { console.warn('[mpfs] re-enter failed:', e); }
+        if (window.plyrPlayer.fullscreen.active) return;
+    }
 
     // If fullscreen genuinely didn't come back (load failed, user bailed),
     // run the teardown we skipped - otherwise the page is stuck in a
@@ -11969,13 +11987,23 @@ const wasForcedLandscapeBeforeLoad = manualRotationActive;
 // MPFS. The browser can drop out of real fullscreen when the
 // source changes; previously only FLS was restored, so a swipe-up random
 // in MPFS left the player half-out of fullscreen in an odd in-between state.
-const wasPlainFullscreenBeforeLoad =
-    !!window.plyrPlayer?.fullscreen?.active && !manualRotationActive;
+//
+// native 15.223: or MPFS's reload is still under way from the last play. A
+// quick second swipe lands while the source swap has dropped fullscreen for
+// a moment, so fullscreen.active alone read false: that play then neither
+// masked nor went back into MPFS, and the earlier play's mask lift ran the
+// exit teardown - out of MPFS into a half-state after a few quick swipes.
+window.scrayPlayGen = (window.scrayPlayGen || 0) + 1;
+const scrayMyPlayGen = window.scrayPlayGen;   // a newer play owns the mask and the fullscreen restore
+const scrayPlayStartedAt = Date.now();
+const wasPlainFullscreenBeforeLoad = !manualRotationActive &&
+    (!!window.plyrPlayer?.fullscreen?.active || (!!window.fullscreenReloadActive && !!window.scrayFsReloadPlain));
 
 // ✅ Mask the exit/re-enter round trip so it isn't visible as a series of
 // steps - the screen holds still until the new video is up.
 if (wasForcedLandscapeBeforeLoad || wasPlainFullscreenBeforeLoad) {
     window.beginFullscreenReload?.();
+    if (wasPlainFullscreenBeforeLoad) window.scrayFsReloadPlain = true;
 }
 
 // ✅ Un-hide the player - do this first, before the scroll-into-view and
@@ -12890,12 +12918,14 @@ if (wasForcedLandscapeBeforeLoad) {
         });
         window.plyrPlayer.fullscreen.enter();
     }
-} else if (wasPlainFullscreenBeforeLoad && !window.plyrPlayer.fullscreen?.active) {
+} else if (wasPlainFullscreenBeforeLoad && !window.plyrPlayer.fullscreen?.active &&
+           !((window.scrayMpfsExitAskedAt || 0) > scrayPlayStartedAt)) {
     // ✅ MPFS was dropped by the browser on the source
     // change - go straight back in, no rotation involved. Small delay so
     // Plyr has finished swapping in the rebuilt <video> element first.
+    // (15.223: not if a swipe down asked to leave MPFS since this play began.)
     setTimeout(() => {
-        if (!window.plyrPlayer.fullscreen?.active) {
+        if (!window.plyrPlayer.fullscreen?.active && !((window.scrayMpfsExitAskedAt || 0) > scrayPlayStartedAt)) {
             window.plyrPlayer.fullscreen.enter();
         }
     }, 100);
@@ -12903,13 +12933,15 @@ if (wasForcedLandscapeBeforeLoad) {
 
 // ✅ New video is playing and fullscreen has been restored - drop the mask.
 // ⚙️ Bump this delay if a sliver of the transition still shows through.
-if (window.fullscreenReloadActive) {
+// (15.223: only the latest play lifts it - an earlier one finishing late would lift it mid-way through the newer one.)
+if (window.fullscreenReloadActive && scrayMyPlayGen === window.scrayPlayGen) {
     setTimeout(() => window.endFullscreenReload?.(), 350);
 }   
 } catch (playErr) {
  console.error("Playback failed:", playErr);
  // ✅ Never leave the reload mask up after a failed load.
- if (window.fullscreenReloadActive) window.endFullscreenReload?.();
+ // (15.223: unless a newer play has taken over - this one was just cut short by it, and that one lifts the mask.)
+ if (window.fullscreenReloadActive && scrayMyPlayGen === window.scrayPlayGen) window.endFullscreenReload?.();
  
  // Check if this is a benign interruption error (user skipped video, etc)
  const errorMsg = playErr.message || '';

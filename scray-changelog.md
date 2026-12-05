@@ -4,6 +4,21 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### native 15.223 — test: MPFS stays in on quick swipes
+<!-- 2026-12-05T22:07Z -->
+- **Reported:** after a few swipes MPFS drops out into a half-state. The player sits mid-screen, the page behind isn't visible or scrollable, and a double tap is needed to get back into MPFS.
+- **Why (`player.js`, `playVideoInline` and the reload mask):** each swipe's play swaps the source, and the swap drops fullscreen for a moment. Since 15.219 a swipe is taken at any time, so a quick second swipe could land inside that moment.
+  - That play read `fullscreen.active` as false, so it treated itself as not in MPFS. It neither masked nor went back in afterwards.
+  - Meanwhile the first play, cut short by the second, lifted the mask in its error path. That ran the deferred "fullscreen didn't come back" teardown, which left MPFS.
+- **Fix:**
+  - **Overlapping plays:** a play that starts while an MPFS reload is still under way counts as an MPFS play (`window.scrayFsReloadPlain`), so it masks and goes back in like the first.
+  - **Latest play owns the mask:** each play gets a number (`window.scrayPlayGen`). Only the latest lifts the reload mask, in both its success and error paths. A play cut short by a newer one leaves the mask to that one.
+  - **Second reload keeps the first one's note:** a second `beginFullscreenReload` during one already running no longer forgets that the transient exit was deferred.
+  - **Back in, not out:** an MPFS reload that ends without fullscreen back (`endFullscreenReload`, including the 5s safety lift) now goes back into MPFS instead of tearing down.
+  - **Swipe down still leaves:** it sets `scrayMpfsExitAskedAt` and clears the MPFS intent, so a reload still under way doesn't put it back. If a reload is running, the teardown runs straight away.
+- **Tested:** `node --check`. The reload helpers ran in jsdom: an overlapping second reload counts as MPFS and keeps the deferred flag; the end goes back into fullscreen; with a swipe down asked, the end tears down as before. Not tried on the phone.
+- **Files:** `assets/web/player.js`, `VERSION`.
+
 ### native 15.222 — test: TT sets portrait not landscape
 <!-- 2026-12-05T22:04Z -->
 - **Asked:** TT (15.221) should set the orientation filter to portrait, not landscape. That was a slip in the request.

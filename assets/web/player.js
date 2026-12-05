@@ -3194,7 +3194,7 @@ if (isLandscapeMobile) {
 
 
 // ========================
-// Portrait fullscreen: swipe down to exit
+// Portrait fullscreen (MPFS): swipe up for the next video, swipe down to exit (native 15.220)
 // ========================
 // Standalone, document-level detector. Deliberately NOT folded into
 // enableAnywhereScrubbing's stopScrub: this needs no shared closure state,
@@ -3239,7 +3239,24 @@ function setupMpfsSwipeExit() {
     const endDrag = (dy, commit) => {
         dragging = false;
         const el = scrayMpfsWrap();
-        const dir = dy < 0 ? 1 : -1;                 // up = next, down = the one before
+        // native 15.220: swipe down closes the video (leaves MPFS) again, as before 15.213. Only up moves on.
+        if (dy > 0) {
+            if (commit && window.plyrPlayer?.fullscreen?.active) {
+                scrayMpfsAbortHandover();
+                if (mpfsLiveSlot) scrayMpfsParkLive(mpfsLiveSlot, 0);
+                mpfsSlideIn = null;
+                scrayMpfsSlideClear();
+                scrayMpfsPreDrop();
+                window.plyrPlayer.fullscreen.exit();
+                showPlayerFeedback('⛶ Exit Fullscreen', 'top-left');
+                return;
+            }
+            picMove('0px', true);
+            scrayMpfsPreRetreat();
+            setTimeout(() => { if (!dragging && !mpfsSlideIn && !mpfsHandover && !mpfsLiveSlot) scrayMpfsSlideClear(); }, MPFS_SLIDE_MS + 30);
+            return;
+        }
+        const dir = 1;                               // up = next (down closed the video above)
         const target = targets ? targets[String(dir)] : null;
         const pre = scrayMpfsPreSlotFor(dir, target);
         // 15.215: a preloaded preview slides into place with it and plays until the player has loaded.
@@ -3340,7 +3357,7 @@ function setupMpfsSwipeExit() {
             if (Math.abs(dy) < Math.abs(dx) * 1.2) { tracking = false; return; }
             dragging = true;
             document.body.classList.add('scray-mpfs-swiping');
-            targets = { '1': scrayMpfsTargetFor(1), '-1': scrayMpfsTargetFor(-1) };
+            targets = { '1': scrayMpfsTargetFor(1), '-1': null };   // 15.220: down closes, nothing rides in from above
         }
         const now = Date.now();
         if (now - lastT >= 8) { vY = (t.clientY - lastY) / (now - lastT); lastY = t.clientY; lastT = now; }   // over 8ms at least, or one quick event reads as a flick
@@ -3373,7 +3390,9 @@ function setupMpfsSwipeExit() {
 // TikTok mode folded into MPFS. TikTok mode was its own overlay player with
 // its own <video> slots; this keeps MPFS (Plyr, the circles, bookmarks, the
 // grid) and brings over what TikTok mode had on top of it:
-//   - swipe up: the next video. Swipe down: the one before.
+//   - swipe up: the next video. Swipe down: closes the video (leaves MPFS),
+//     as it did before 15.213 (native 15.220). The down-swipe "previous"
+//     code below is kept but no swipe reaches it now.
 //   - 🔀 / ➡️ circle: random or in order, remembered under TikTok mode's own
 //     key (scray_reels_order), so the setting carries over. Default random.
 //       In order: up and down are > and < - the list the video was played
@@ -3651,7 +3670,7 @@ async function scrayMpfsPrepare() {
     if (window.currentPlayingVideo !== cur || !scrayIsMpfsNow()) return;
     const P = scrayMpfsPreBuild();
     P.root.style.display = 'block';            // 15.217: laid out again after a drop, so the previews buffer
-    for (const dir of [1, -1]) {
+    for (const dir of [1]) {                   // 15.220: down closes the video, so only the next one is preloaded
         const sl = P.slots[String(dir)];
         const t = scrayMpfsTargetFor(dir);
         const key = t && scrayMpfsPreviewable(t.video) && scrayMpfsNavId(t.video) !== curId ? scrayMpfsNavId(t.video) : null;
@@ -9202,7 +9221,7 @@ if (feedbackMsg) {
 window.plyrPlayer.on('ready', () => {
 setupPlayerKeyboardShortcuts();
 setupFrameStepKeyboardShortcuts(); // N/O frame-step keys (desktop)
-setupMpfsSwipeExit(); // MPFS: swipe up / down for the next / previous video (native 15.213)
+setupMpfsSwipeExit(); // MPFS: swipe up for the next video (native 15.213), swipe down to exit (15.220)
 enableAnywhereScrubbing();
 attachStopButton();
 attachPIPButton(); // Add PIP button

@@ -4,6 +4,26 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### native 15.221 — test: TT button back, MPFS preloads next few
+<!-- 2026-12-05T21:57Z -->
+- **Asked:** bring back the TT corner button: it adds tiktok to the filter, sets landscape only and launches MPFS. Also, there's still a pause when swiping to the next video, so preload the start of the next few videos.
+- **TT (`index.html`, `disguise.js`, `player.js`):** `#reelsCornerBtn` is back in the corner row after H, where it was before 15.213. It no longer opens the old TikTok overlay. One tap now:
+  - adds the **tiktok** catalogue tag to the filter. It's added the way tapping the tag adds it, so other filters stay. The tag is matched against the list's own tag options ignoring case, spaces and hyphens (⚙️ `SCRAY_TT_TAG`).
+  - sets the orientation filter to **Landscape** (⚙️ `SCRAY_TT_ORIENT`), the same as the list row's button.
+  - presses X 250ms later, once the list has redrawn, and enters MPFS when that video starts playing (within 20s, ⚙️ `SCRAY_TT_MPFS_WAIT_MS`). This uses Plyr's own fallback fullscreen, so no second tap is needed. With the phone held landscape it is plain landscape fullscreen instead.
+- **Preloading (`player.js`):**
+  - **Several videos ahead:** MPFS now keeps the next **3** videos preloaded (⚙️ `MPFS_PRE_AHEAD`), not only the next one. They load one after another, nearest first, each in its own hidden muted `<video>`. Random keeps a queue of X's picks (`mpfsRandomQueue`, no repeats, cleaned when a filter changes). In order uses the next three in the list. A quick second or third swipe now finds its video already buffered. Before, a swipe made before the handover found nothing preloaded and waited.
+  - **Longer warm-up:** each preview plays for 900ms (was 400ms, ⚙️ `MPFS_PRE_WARM_MS`) before rewinding, so more of its start is buffered.
+  - **Ready on entering MPFS:** the videos ahead are lined up as soon as MPFS starts (TT or ⛶), not only after the next play.
+- **Tested:** `node --check` on `player.js` and `disguise.js`. The MPFS section ran in jsdom with stubbed players:
+  - random fills three slots with three different picks; a swipe takes the first and the queue refills to three, keeping the two already loaded
+  - in order lines up the next three, wrapping at the end
+  - swipe down still exits
+  - TT adds the tag as the list spells it (tik-tok), sets Landscape, presses X and enters fullscreen on playing
+
+  Not tried on the phone. Whether iOS holds three warmed previews smoothly, and whether the pause has gone, need the device. If it strains, set `MPFS_PRE_AHEAD` to 2.
+- **Files:** `assets/web/player.js`, `disguise.js`, `index.html`, `VERSION`.
+
 ### native 15.220 — test: MPFS swipe down closes video
 <!-- 2026-12-05T08:16Z -->
 - **Asked:** in MPFS (the merged TikTok mode), keep swipe up for the next video, but make swipe down close the video again instead of going to the previous one.

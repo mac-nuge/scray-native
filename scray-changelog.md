@@ -4,6 +4,17 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### native 15.220 — test: MPFS swipe down closes video
+<!-- 2026-12-05T08:16Z -->
+- **Asked:** in MPFS (the merged TikTok mode), keep swipe up for the next video, but make swipe down close the video again instead of going to the previous one.
+- **Change (`player.js`, `setupMpfsSwipeExit`):**
+  - Swipe up is unchanged: the picture follows the finger, the preloaded next video slides in.
+  - Swipe down leaves MPFS (`plyrPlayer.fullscreen.exit()`, "⛶ Exit Fullscreen"), as it did before 15.213. Same distance / flick rule as the up-swipe. The picture still follows the finger down; short of the line it springs back.
+  - A swipe down while a preview is still standing in calls off its handover and parks it before leaving, so nothing is left over the page.
+  - Only the next video is preloaded now; the previous slot is no longer filled. The random / in-order "previous" code is kept but no swipe reaches it.
+- **Tested:** `node --check`. Not tried on the phone.
+- **Files:** `assets/web/player.js`, `VERSION`.
+
 ### native 15.219 — test: MPFS swipe again straight away
 <!-- 2026-12-03T23:12Z -->
 - **Asked:** after a swipe there was a short wait before the next swipe was taken and before the controls showed. Remove it, and rather wait for a video that hasn't loaded than have the swipe ignored.

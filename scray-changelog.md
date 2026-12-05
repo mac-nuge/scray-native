@@ -4,6 +4,13 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### native 15.222 — test: TT sets portrait not landscape
+<!-- 2026-12-05T22:04Z -->
+- **Asked:** TT (15.221) should set the orientation filter to portrait, not landscape. That was a slip in the request.
+- **Change (`player.js`, `SCRAY_TT_ORIENT`):** `'L'` → `'P'`. TT now adds the tiktok tag, sets **Portrait**, plays X and enters MPFS. The button's tooltip in `index.html` says portrait.
+- **Tested:** `node --check`. Not tried on the phone.
+- **Files:** `assets/web/player.js`, `index.html`, `VERSION`.
+
 ### native 15.221 — test: TT button back, MPFS preloads next few
 <!-- 2026-12-05T21:57Z -->
 - **Asked:** bring back the TT corner button: it adds tiktok to the filter, sets landscape only and launches MPFS. Also, there's still a pause when swiping to the next video, so preload the start of the next few videos.

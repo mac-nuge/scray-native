@@ -3961,10 +3961,10 @@ document.addEventListener('change', e => {
 // Back in the corner row after H, as before 15.213, but now a shortcut into
 // MPFS rather than the old TikTok overlay: one tap adds the tiktok tag to the
 // filter (added, like tapping the tag - other filters stay), sets the
-// orientation filter to Landscape, plays X from that, and goes into MPFS as
+// orientation filter to Portrait (15.222), plays X from that, and goes into MPFS as
 // soon as the video starts. Swipe up from there for the next.
 const SCRAY_TT_TAG = 'tiktok';             // ⚙️ the catalogue tag TT adds (matched ignoring case, spaces and hyphens)
-const SCRAY_TT_ORIENT = 'L';               // ⚙️ the orientation filter TT sets (L = Landscape)
+const SCRAY_TT_ORIENT = 'P';               // ⚙️ the orientation filter TT sets (P = Portrait; 15.222, was L)
 const SCRAY_TT_MPFS_WAIT_MS = 20000;       // ⚙️ how long after the tap a video starting still takes it into MPFS
 let scrayTtWantsMpfsUntil = 0;
 

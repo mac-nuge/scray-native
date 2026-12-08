@@ -2173,11 +2173,12 @@ font-size: 15px;
 letter-spacing: -0.3px;
 }
 
-/* -/+ read better a shade larger than the letter labels. */
-.plyr-frame-step-left,
-.plyr-frame-step-right {
-font-size: 22px;
-font-weight: 500;
+/* DEL and MP4 (picker 15.156 / native 15.224, where -/+ were): three letters in a round
+   hole, so a touch smaller than the one-letter labels. */
+.plyr-frame-delete,
+.plyr-frame-mp4 {
+font-size: 12px;
+letter-spacing: -0.3px;
 }
 
 .plyr-frame-step:active {

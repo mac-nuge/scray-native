@@ -1545,7 +1545,10 @@ window.scrayAddSearchTerm = function (term) {
     toast.style.background = bg;
     // The confirmation tooltips are pointer-events: none so they never block
     // the player; this one has to take a tap.
-    toast.style.pointerEvents = 'auto';
+    // picker 15.156 / native 15.224: with no onUndo and no extra actions (the delete toast)
+    // there is nothing to tap, so it stays see-through like the plain tooltips.
+    const tappable = typeof onUndo === 'function' || (extraActions || []).length > 0;
+    toast.style.pointerEvents = tappable ? 'auto' : 'none';
     toast.style.display = 'flex';
     toast.style.alignItems = 'center';
     toast.style.gap = '10px';
@@ -1588,6 +1591,7 @@ window.scrayAddSearchTerm = function (term) {
         });
         actions.append(b);
       });
+      if (typeof onUndo !== 'function') return;   // a done message only, no Undo
       const undo = button('Undo', true, small);
       undo.addEventListener('click', (e) => { e.stopPropagation(); doUndo(); });
       actions.append(undo);

@@ -4,6 +4,18 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### picker 15.156 / native 15.224 — test: DEL and MP4 replace jog circles
+<!-- 2026-12-08T20:30Z -->
+- **Asked:** make deleting quicker. In FLS and MPFS, swap the − jog circle for a delete button and the + jog circle for convert to MP4. Convert should start at 100% quality with the source deleted. After a delete, no alert to dismiss, just a small done toast like the bookmark one.
+- **Circles (`player.js`, `style.css`):** the last two circles in the pause-menu row are now **DEL** and **MP4**.
+  - **DEL** opens the same Delete modal as X in the "..." menu, for the video on screen. Nothing about the modal changed: Delete everywhere still needs the word typed.
+  - **MP4** opens Convert to MP4 for the video on screen. A file that isn't on the Hetzner box gets the modal's usual explanation.
+  - Frame stepping still works by dragging on the picture and with the left / right tap zones. `attachFrameStepHoldHandlers` is left in place but unused.
+- **Convert defaults (`scray-convert.js`):** from the apps (the MP4 circle and the menu's *Convert to MP4…*), the form now starts at **100%** with **Delete the original** ticked. Both can still be changed before Convert. `open()` takes optional `quality` / `deleteSrc`; without them it starts at 70% and unticked as before. Browse's copy of the file wasn't changed, so its converter is the same as before (the copies now differ by this option).
+- **Delete done message (`file-operations.js` `scrayDeletedToast`, `scray-config.js`):** a successful delete shows a small green toast instead of an alert: **🗑 Deleted**, **🗑 Deleted from Hetzner** or **🗑 Deleted everywhere**. It's in the bookmark confirmation's spot (inside the picture in FLS), has no Undo and lets taps through. It goes for every delete, not only the circle's. A delete that only half worked (*Deleted from OneDrive, but not from the phone…*) still shows the alert, and so does a failure. `scrayUndoToast` now treats `onUndo` as optional: without it there's no Undo button.
+- **Tested:** `node --check` on the four scripts. In jsdom with the real `scray-config.js`: the delete toast has no buttons and lets taps through, a second one replaces the first, and the half-worked message goes to an alert. A bookmark toast still has Undo. Convert from `forApp`, with a stubbed api, opens at 100% with Delete the original ticked. Not tried on the phone or in a browser.
+- **Files:** picker `player.js`, `style.css`, `scray-convert.js`, `scray-config.js`, `file-operations.js`, `VERSION`; native the same under `assets/web/`.
+
 ### native 15.223 — test: MPFS stays in on quick swipes
 <!-- 2026-12-05T22:07Z -->
 - **Reported:** after a few swipes MPFS drops out into a half-state. The player sits mid-screen, the page behind isn't visible or scrollable, and a double tap is needed to get back into MPFS.

@@ -1046,6 +1046,20 @@ if (opts && opts.auto === 'suggested') {
 }
 
 /**
+* The done message after a delete (picker 15.156 / native 15.224): a small toast in the
+* bookmark confirmation's spot (inside the picture in FLS), gone by itself,
+* instead of an alert to dismiss. A delete that only half worked still gets
+* the alert, so it can't be missed.
+*/
+function scrayDeletedToast(msg) {
+   const text = String(msg || '');
+   if (/\bbut not\b/i.test(text) || typeof window.scrayUndoToast !== 'function') { alert(text); return; }
+   const head = text.split(/[:\n]/)[0].trim();
+   const label = /^deleted (everywhere|from hetzner)$/i.test(head) ? head : 'Deleted';
+   window.scrayUndoToast({ html: '\ud83d\uddd1 ' + label, className: 'bookmark-confirmation-tooltip', bg: '#28a745' });
+}
+
+/**
 * Show delete confirmation modal
 */
 async function showDeleteModal(video, opts) {
@@ -1070,7 +1084,7 @@ async function showDeleteModal(video, opts) {
            playedSnap = null;
        }
        if (onDone) { try { onDone(ok, msg); } catch (e) { console.error('[delete] onDone:', e); } }
-       else if (ok) alert(msg);
+       else if (ok) scrayDeletedToast(msg);
    };
    const modal = document.createElement('div');
     modal.className = 'basket-json-modal';

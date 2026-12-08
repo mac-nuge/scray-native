@@ -5726,12 +5726,30 @@ function attachFrameStepButtons() {
             .catch(err => console.error('[pause-menu] rename modal failed:', err));
     });
 
-    // 6 / 7 - unchanged jog buttons, now carrying visible labels
-    const leftBtn = makeCircle('plyr-frame-step-left', 'Previous frame', '−');
-    attachFrameStepHoldHandlers(leftBtn, -1);
+    // 6 / 7 - DEL and MP4 (picker 15.156 / native 15.224), where the - / + jog circles were.
+    // Frame stepping is still there through the drag on the picture and the
+    // left / right tap zones; attachFrameStepHoldHandlers is left in place,
+    // unused, should the circles ever come back.
+    // DEL opens the same Delete modal as the X in the "..." menu, for the video
+    // on screen; its done message is a small toast now, not an alert.
+    const deleteBtn = makeCircle('plyr-frame-delete', 'Delete', 'DEL');
+    setupTapButton(deleteBtn, () => {
+        const v = window.currentPlayingVideo;
+        if (!v || typeof window.showDeleteModal !== 'function') return;
+        Promise.resolve(window.showDeleteModal(v))
+            .catch(err => console.error('[pause-menu] delete modal failed:', err));
+    });
 
-    const rightBtn = makeCircle('plyr-frame-step-right', 'Next frame', '+');
-    attachFrameStepHoldHandlers(rightBtn, 1);
+    // MP4 opens Convert to MP4 (scray-convert.js) for the video on screen, set to
+    // 100% quality and delete the original. A file that isn't on the Hetzner box
+    // gets the modal's own explanation of why it can't be converted.
+    const mp4Btn = makeCircle('plyr-frame-mp4', 'Convert to MP4', 'MP4');
+    setupTapButton(mp4Btn, () => {
+        const v = window.currentPlayingVideo;
+        if (!v || !window.scrayConvert) return;
+        Promise.resolve(window.scrayConvert.forApp(v))
+            .catch(err => console.error('[pause-menu] convert modal failed:', err));
+    });
 
     // ⚙️ All eight again (13.132). 13.129 dropped F, H and B because the fused
     // anchor row carried them in fullscreen - and 13.132 takes that row OUT of
@@ -5747,8 +5765,8 @@ function attachFrameStepButtons() {
     group.appendChild(bookmarkBtn);
     group.appendChild(scoreBtn);
     group.appendChild(renameBtn);
-    group.appendChild(leftBtn);
-    group.appendChild(rightBtn);
+    group.appendChild(deleteBtn);
+    group.appendChild(mp4Btn);
     // ---- FLS bookmark cluster (native 15.81) ----------------------------------
     // In FLS the BM circle leaves the row and sits on its own, level with the
     // COL button (where native's orange anchor-row guide used to run), with

@@ -26,6 +26,8 @@
 //                       call(action, body) -> Promise<json>, suggest() -> Promise<name|null>,
 //                       by, monitorUrl })
 //   scrayConvert.forApp(video)        Picker / Native: all of the above from a video row
+//                                     (starts at 100% and Delete the original ticked - picker 15.156 / native 15.224)
+//   optional opts.quality / opts.deleteSrc set where the form starts (default 70%, not ticked)
 //   scrayConvert.appAvailability(video) -> { ok, why }   for the menu item (box files only)
 (function () {
   'use strict';
@@ -188,9 +190,10 @@
 
     // What's been chosen.
     const st = {
-      copy: prep.copies[0], q: DEFAULT_QUALITY, passes: 1,
+      copy: prep.copies[0],
+      q: Math.min(100, Math.max(MIN_QUALITY, Number(opts.quality) || DEFAULT_QUALITY)), passes: 1,
       nameMode: 'same', custom: stripExt(prep.default_name), sug: null,
-      destMode: 'same', dir: '', del: false,
+      destMode: 'same', dir: '', del: opts.deleteSrc === true,
       check: { name: null, taken: prep.taken, bad: null }, checking: false, busy: false
     };
     let folders = null, foldersBusy = false;
@@ -429,6 +432,9 @@
     const key = video.videoKey || (window.scrayVideoKey ? window.scrayVideoKey(video.filename || '') : String(video.filename || '').toLowerCase());
     return open({
       videoKey: key, filename: video.filename, theme: 'app',
+      // Mac, 8 Dec (picker 15.156 / native 15.224): in the apps it starts at full quality with the
+      // original deleted once the MP4 is in place. Both can still be changed.
+      quality: 100, deleteSrc: true,
       by: window.ScrayBridge ? 'native' : 'picker',
       call: (action, body) => window.scrayApiCall(action, { method: 'POST', body }),
       suggest: async () => {

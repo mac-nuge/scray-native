@@ -21,7 +21,7 @@
   if (window.__scrayMembers && window.__scrayMembers.alive) return;
   var H = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.scrayMembers;
   if (!H) return;
-  var VERSION = '1.22';   // what the page's extAtLeast checks are measured against: this does what extension 1.22 does
+  var VERSION = '1.23';   // what the page's extAtLeast checks are measured against: this does what extension 1.23 does (native 15.232: tags)
   var br = function (op, args) { var m = { op: op }; for (var k in (args || {})) m[k] = args[k]; return H.postMessage(m); };
   var err = function (e) { return String((e && e.message) || e || 'failed'); };
   var LSK = 'scrayPhoneDl';   // the page's own origin: the limit and which finished downloads it was told about

@@ -4,6 +4,40 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### native 15.232 · browse 15.456 — test: StashDB check on phone add and by site
+<!-- 2026-12-09T13:45Z -->
+- **Asked:**
+  - (1) on the phone, check StashDB straight away when a scene is added to the log;
+  - (2) the title alone isn't reliable for the StashDB check, so search with the site's name too.
+- **The check moved to the server (`api.php` dl_log `stash_check`).** It was download-log.php's `stashCheck`, which runs only while the page is open, so scenes added from the phone's members helper were never checked. The steps are the same as before:
+  - the file's oshash, when exactly one StashDB scene claims it;
+  - the title among the site's own StashDB scenes, then the network's;
+  - then a StashDB search, which is where (2) comes in.
+
+  The matching rules are a straight port of the page's (`scrayDlBest` and friends), and the results are saved to the same `stash_*` columns. A row set by hand is skipped unless forced. To share the lookups, `missing_network` and `missing_scenes` now use the new `scrayNetworkSites()` / `scrayStudioScenes()`. They're the same code and caches, moved out (missing.php sees no change).
+- **(2) Search by site and title:** the StashDB search first looks for *<site> <title>*, then the title alone if that finds nothing.
+  - When the site has been found among the network's StashDB studios, StashDB's spelling of it is used (*Teen Sex Mania*, not *TeenSexMania*).
+  - A result still has to be on the same site, or have all but the same title with a performer in common.
+  - The row's note says what was searched for when nothing is found.
+  - The *StashDB search ↗* link in the Match box searches the site and title too.
+- **download-log.php** now calls `stash_check` (always forced, since `qStash` already decides whether to check). It then does what it did before: auto-take, attach, and the site's details put through by themselves when there's no match.
+- **(1) Phone (`members-helper.js`):** a scene is checked as soon as the bar's **+ Add** (or 📌 Mark / ⬇, which add it first) puts it on the log, and as soon as **Add all** / **Read missing** read one.
+  - Checks run one at a time, and only for rows with a title that were never checked, not set by hand and not forgotten.
+  - On a scene page a second pill shows **StashDB…** → **✓ StashDB** (hover: the scene and studio), **Not on StashDB** (hover: why) or **StashDB: by hand**.
+  - The app's request gives up after a minute, but the server keeps going and saves it (`ignore_user_abort`). A studio's first listing can take that long; the bar then says the log will show it.
+- **Also, with the tags (browse 15.455):**
+  - the bar's own **+ Add** sends the scene's tags too; only the background reading did before;
+  - the phone's log bridge reports itself as 1.23, so download-log.php on the phone reads older scenes again for their tags;
+  - when there's no StashDB match and the site's details are put through by themselves, they carry the site's tags (they went as an empty list);
+  - the Match box's by-hand Tags field starts with them.
+- **Tested:** `php -l`; `node --check` on the page's script, the helper and the log bridge. The PHP title scoring gives the same answers as the page's JS on sample titles. `stash_check` ran against an in-memory dl_log with StashDB stubbed:
+  - a TMW row was found by the site-and-title search (with StashDB's spelling of the site);
+  - an unknown site fell back to the title alone and saved *none*, with a note naming both searches;
+  - a by-hand row was skipped, and checked when forced.
+
+  The helper ran in jsdom with a stub app: + Add showed **StashDB…** then **✓ StashDB** with the scene, saved the tags, and didn't check again on 📌 Mark. Not run against the real StashDB or on the phone.
+- **Files:** browse `api.php`, `download-log.php`, `VERSION.txt`; native `assets/web/members-helper.js`, `assets/web/members-logbridge.js`, `assets/web/VERSION`. Nothing for the IPA: Reload now is enough.
+
 ### native 15.231 · browse 15.455 — test: download log scene tags
 <!-- 2026-12-09T13:27Z -->
 - **Asked:** pull through each scene's tags on the download log, for 1passforallsites and TeenMegaWorld.

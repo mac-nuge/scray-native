@@ -10,6 +10,8 @@
  *                 scene page in the background (signed in, as this page is) and reading it as the scene bar does.
  *                 Add all reads the scenes it adds the same way.
  *
+ * StashDB (native 15.232): a scene is checked on StashDB the moment it's added or read here (dl_log stash_check, the
+ *                 same check download-log.php runs), one at a time; the scene bar shows how it went.
  * Talks to api.php's dl_log through the app (the phone's own signed-in key) - never directly.
  * Changes here ship with Settings > Reload now; ScrayMembers.swift is the only part in the IPA. */
 (function () {
@@ -47,9 +49,9 @@
     'button:disabled{opacity:.45}select.big{border-color:#e55;color:#f99}' +
     '.m{margin-top:6px;font-size:12px;color:#bbb}.m.bad{color:#f88}.m.good{color:#6dc}' +
     '.min .r,.min .m{display:none}' +
-    '</style><div class="b"><div class="t"><b>Scray</b><span class="n"></span><span class="p"></span>' +
+    '</style><div class="b"><div class="t"><b>Scray</b><span class="n"></span><span class="p sd" hidden></span><span class="p"></span>' +
     '<button data-a="min" title="Smaller">–</button></div><div class="r"></div><div class="m"></div></div>';
-  var B = root.querySelector('.b'), N = root.querySelector('.n'), P = root.querySelector('.p'),
+  var B = root.querySelector('.b'), N = root.querySelector('.n'), P = root.querySelector('.p:not(.sd)'), SD = root.querySelector('.p.sd'),
       R = root.querySelector('.r'), M = root.querySelector('.m');
   document.documentElement.appendChild(host);
 
@@ -95,18 +97,53 @@
   var details = function () {
     return { title: S.title || '', site: S.site || '', performers: S.performers || [], perf_links: S.perfLinks || {},
              formats: (S.formats || []).map(function (f) { return { fmt: f.fmt, label: f.label, res: f.res, h: f.h, mb: f.mb }; }),
-             cover: S.cover || '', photos: S.photos || 0, scraped_at: true };
+             cover: S.cover || '', photos: S.photos || 0, scraped_at: true,
+             tags: Array.isArray(S.tags) ? S.tags : [] };   // native 15.232: the scene bar's Add sends the tags too
   };
   var ensure = function () {   // on the log, with what this page says
     var it = byUrl(sceneUrl);
     return (it ? Promise.resolve(it) : api('add', { urls: [sceneUrl] }).then(function (j) { ITEMS = j.items || ITEMS; }))
-      .then(function () { return upd(sceneUrl, details()); });
+      .then(function () { return upd(sceneUrl, details()); })
+      .then(function (it2) { stashLater(it2); return it2; });   // native 15.232
+  };
+
+  // ---- native 15.232: StashDB, checked on the server as soon as a scene is added or read (dl_log stash_check) ----
+  var SQ = [], SRUN = false, SCHK = {};   // SCHK: scene url -> being checked
+  var byId = function (id) { for (var i = 0; i < ITEMS.length; i++) if (ITEMS[i].id === id) return ITEMS[i]; return null; };
+  var stashDue = function (it) { return !!(it && it.title && !it.stash_id && !it.stash_checked_at && it.stash_method !== 'manual' && !it.forgotten_at); };
+  var stashLater = function (it) {
+    if (!stashDue(it) || SCHK[it.url] || SQ.some(function (x) { return x.id === it.id; })) return;
+    SQ.push(it);
+    if (it.url === sceneUrl) paint();
+    if (!SRUN) stashNext();
+  };
+  var stashNext = function () {
+    var it = SQ.shift();
+    if (!it) { SRUN = false; return; }
+    SRUN = true;
+    it = byId(it.id) || it;
+    if (!stashDue(it)) { stashNext(); return; }   // forgotten, or checked, meanwhile
+    SCHK[it.url] = 1;
+    if (it.url === sceneUrl) paint();
+    api('stash_check', { id: it.id }).then(function (j) { put(j.item); }, function (e) {
+      // the app gives up after a minute; the server carries on and saves it (a studio's first listing can take that long)
+      if (it.url === sceneUrl) say(/timed out|time out/i.test(err(e)) ? 'StashDB is taking a while - the download log will show it when it\'s done' : 'StashDB check: ' + err(e), 'bad');
+    }).then(function () { delete SCHK[it.url]; if (it.url === sceneUrl) paint(); stashNext(); });
+  };
+  var paintStash = function (it) {
+    var t = '', k = '', tip = '';
+    if (SCHK[sceneUrl] || SQ.some(function (x) { return x.url === sceneUrl; })) { t = 'StashDB…'; k = 'w'; }
+    else if (it && it.stash_id) { t = '✓ StashDB'; k = 'ok'; tip = (it.stash_title || '') + (it.stash_studio ? ' · ' + it.stash_studio : ''); }
+    else if (it && it.stash_method === 'manual') { t = 'StashDB: by hand'; }
+    else if (it && it.stash_method === 'none') { t = 'Not on StashDB'; k = 'x'; tip = it.stash_note || ''; }
+    SD.hidden = !t; SD.textContent = t; SD.className = 'p sd' + (k ? ' ' + k : ''); SD.title = tip;
   };
 
   var paintScene = function () {
     var it = byUrl(sceneUrl), st = stateOf(it);
     N.textContent = (S.title || 'This scene') + (S.site ? ' · ' + S.site : '') + ((S.performers || []).length ? ' · ' + S.performers.join(', ') : '');
     P.textContent = st[0]; P.className = 'p' + (st[1] ? ' ' + st[1] : '');
+    paintStash(it);   // native 15.232
     var fs = S.formats || [];
     if (!FMT) { var pk = scrayDlPickFormat(fs, (it && it.dl_fmt) || 'under15'); FMT = pk ? pk.fmt : ''; }
     var f = fmtOf(FMT), big = f && f.mb > BIG_MB;
@@ -208,7 +245,7 @@
     var worker = function () {
       if (st.stop || signedOut || i >= urls.length) return Promise.resolve();
       var u = urls[i++];
-      return readOne(u).then(function (it) { done++; if (it && it.title && !it.scrape_error) ok++; else bad++; show(); },
+      return readOne(u).then(function (it) { done++; if (it && it.title && !it.scrape_error) { ok++; stashLater(it); } else bad++; show(); },
                              function (e) { done++; bad++; if (/signed out/.test(err(e))) signedOut = e; show(); })
         .then(worker);
     };
@@ -241,7 +278,7 @@
   var paintList = function () {
     var ls = links(), inLog = ls.filter(function (u) { return !!byUrl(u); }).length;
     N.textContent = ls.length ? ls.length + ' scene' + (ls.length === 1 ? '' : 's') + ' on this page' : 'No scenes on this page';
-    P.textContent = inLog + ' in the log'; P.className = 'p';
+    P.textContent = inLog + ' in the log'; P.className = 'p'; SD.hidden = true;
     R.innerHTML = (ls.length ? '<button data-a="addall"' + (inLog === ls.length || READING ? ' disabled' : '') + '>+ Add all</button><button data-a="forgetall">🚫 Forget all</button>' : '') + extras();
   };
 

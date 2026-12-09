@@ -4,6 +4,18 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### picker 15.157 / native 15.230 — test: bulk delete runs in the background
+<!-- 2026-12-09T13:19Z -->
+- **Asked:** when deleting several files, carry on in the background instead of in the modal, so other things can be done meanwhile.
+- **Change (`file-operations.js` `showBulkDeleteModal`, new `scrayBgDeleteRun` / `scrayBgDeleteEnqueue`):** the Delete N Files modal only confirms now. **Delete All** closes it straight away and the files are deleted one at a time, as before, behind a small grey pill at the top of the screen: *🗑 Deleting 3/7 · filename*. The pill lets taps through and sits clear of the corner dock; it hides while the rotated fullscreen player (FLS) is open and comes back after.
+  - When the last file is done the pill goes and a green **🗑 Deleted 7 files** toast shows (the single delete's toast spot) instead of the alert to dismiss. If any failed, the *Deleted n of N … Failed:* alert still shows, so it can't be missed.
+  - Another Delete All while one is running joins the end of the same run (the modal says how many are still going); a file already queued isn't added twice.
+  - The basket's ticks are cleared when Delete All is tapped rather than at the end, so anything ticked during the run is left alone.
+  - Leaving or reloading the page mid-run stops it; files not reached yet are left as they were.
+  - Native keeps its 📱 / ☁ list and the local-vs-OneDrive warning; only the run moved out of the modal. iOS may pause the web view while the app is in the background, so the run carries on when you come back to it.
+- **Tested:** `node --check`. jsdom with the real functions and a stubbed `deleteFile`: the modal closes on tap, the pill counts through, a second batch joins (overlap skipped), the pill hides under FLS, a failure gives the alert, a clean run gives the toast, Cancel deletes nothing. Not tried on the phone or in a browser.
+- **Files:** picker `file-operations.js`, `VERSION`; native `assets/web/file-operations.js`, `assets/web/VERSION`.
+
 ### native 15.229 · browse 15.454 — test: download log phone then Hetzner and a foldable menu
 <!-- 2026-12-09T12:29Z -->
 - **Asked:**

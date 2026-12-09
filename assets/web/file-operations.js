@@ -5972,6 +5972,109 @@ window.showDeleteModal = showDeleteModal;
 window.showBulkDeleteModal = showBulkDeleteModal;
 
 /**
+* Background bulk delete (picker 15.157 / native 15.230): Delete All closes the modal straight
+* away and the files are deleted one at a time behind a small pill at the top
+* of the screen, so the app can be used meanwhile. A second Delete All while
+* one is still going joins the same queue (a file already queued isn't added
+* twice). When the queue is empty the pill goes and the usual done toast
+* shows; anything that failed still gets the alert, so it can't be missed.
+* Leaving or reloading the page mid-run stops it - the files not reached yet
+* are left as they were.
+*/
+const scrayBgDelete = { queue: [], keys: new Set(), total: 0, done: 0, failures: [], running: false, pill: null };
+
+function scrayBgDeleteKey(v) {
+   return String(v.oneDriveId || v.localId || v.filename || '');
+}
+
+function scrayBgDeletePill(text) {
+   const s = scrayBgDelete;
+   if (!s.pill || !s.pill.isConnected) {
+       const p = document.createElement('div');
+       p.id = 'scrayBgDeletePill';
+       // Top centre, clear of the corner-button dock. Taps go through it.
+       p.style.cssText = 'position:fixed;top:calc(env(safe-area-inset-top, 0px) + 6px);left:50%;' +
+           'transform:translateX(-50%);z-index:2147483647;max-width:calc(100vw - 24px);box-sizing:border-box;' +
+           'padding:5px 12px;border-radius:14px;background:rgba(108,117,125,0.92);color:#fff;font-size:0.72rem;' +
+           'line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;' +
+           'box-shadow:0 2px 8px rgba(0,0,0,0.35);';
+       document.body.appendChild(p);
+       s.pill = p;
+       // The rotated fullscreen player turns the screen sideways, so a pill
+       // pinned to the page's top would sit along its edge - it waits out FLS
+       // hidden, and comes back when FLS closes.
+       if (!document.getElementById('scrayBgDeletePillCss')) {
+           const css = document.createElement('style');
+           css.id = 'scrayBgDeletePillCss';
+           css.textContent = 'body.manual-rotate-landscape #scrayBgDeletePill { display: none !important; }';
+           document.head.appendChild(css);
+       }
+   }
+   s.pill.textContent = text;
+}
+
+function scrayBgDeleteEnqueue(videos) {
+   const s = scrayBgDelete;
+   let added = 0;
+   videos.forEach(v => {
+       const k = scrayBgDeleteKey(v);
+       if (k && s.keys.has(k)) return;
+       if (k) s.keys.add(k);
+       s.queue.push(v);
+       added++;
+   });
+   s.total += added;
+   if (!s.running) scrayBgDeleteRun();
+   else scrayBgDeletePill(`\ud83d\uddd1 Deleting ${s.done + 1}/${s.total}`);
+   return added;
+}
+
+async function scrayBgDeleteRun() {
+   const s = scrayBgDelete;
+   s.running = true;
+   // Sequential on purpose. Each delete refreshes a token / goes through the
+   // file layer and rewrites the in-memory lists after itself, so running them
+   // in parallel races those rewrites and trips Graph throttling.
+   while (s.queue.length) {
+       const video = s.queue.shift();
+       scrayBgDeletePill(`\ud83d\uddd1 Deleting ${s.done + 1}/${s.total} \u00b7 ${video.filename || ''}`);
+       try {
+           await deleteFile(video);
+       } catch (err) {
+           console.error(`Bulk delete failed for ${video.filename}:`, err);
+           s.failures.push(`${video.filename || video.oneDriveId}: ${err.message}`);
+       }
+       s.done++;
+   }
+
+   // The ticks were cleared when Delete All was tapped (below) - not here, as
+   // anything ticked since then is a new selection the user is working on.
+   if (typeof window.renderBasket === 'function') window.renderBasket();
+   if (typeof window.updateBasketHighlights === 'function') window.updateBasketHighlights();
+
+   const total = s.total, failures = s.failures.slice();
+   const okCount = total - failures.length;
+   if (s.pill) s.pill.remove();
+   s.pill = null;
+   s.queue = []; s.keys = new Set(); s.total = 0; s.done = 0; s.failures = [];
+   s.running = false;
+
+   if (failures.length) {
+       alert(`Deleted ${okCount} of ${total}.\n\nFailed:\n` +
+             failures.slice(0, 10).join('\n') +
+             (failures.length > 10 ? `\n...and ${failures.length - 10} more` : ''));
+   } else {
+       const doneMsg = `Deleted ${okCount} file${okCount === 1 ? '' : 's'}`;
+       if (typeof window.scrayUndoToast === 'function') {
+           window.scrayUndoToast({ html: '\ud83d\uddd1 ' + doneMsg, className: 'bookmark-confirmation-tooltip', bg: '#28a745', ms: 2600 });
+       } else {
+           alert(doneMsg);
+       }
+   }
+}
+window.scrayBgDeleteBusy = () => scrayBgDelete.running;
+
+/**
 * Show a bulk delete confirmation modal for a set of videos.
 * Loops the same deleteFile() the single X button uses, so local rows go to
 * ScrayBridge.deleteFile and OneDrive rows go to Graph, one at a time.
@@ -6025,56 +6128,27 @@ async function showBulkDeleteModal(videos) {
    const statusEl = modal.querySelector('#bulkDeleteStatus');
    const confirmBtn = modal.querySelector('#confirmBulkDeleteBtn');
    const cancelBtn = modal.querySelector('#cancelBulkDeleteBtn');
-   let running = false;
 
-   // Backdrop and Cancel are both dead once the run starts - a half-finished
-   // loop with the modal gone gives no way to see which files failed.
-   const closeModal = () => { if (!running) modal.remove(); };
+   // A run already going: say so, as these join the end of it.
+   if (scrayBgDelete.running) {
+       statusEl.textContent = `${scrayBgDelete.total - scrayBgDelete.done} still deleting - these join the end of that.`;
+   }
+
+   const closeModal = () => modal.remove();
    modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
    cancelBtn.addEventListener('click', closeModal);
 
-   confirmBtn.addEventListener('click', async () => {
-       if (running) return;
-       running = true;
+   // picker 15.157 / native 15.230: the modal only confirms. The deleting runs in the background
+   // (scrayBgDeleteRun above) so the app stays usable meanwhile.
+   confirmBtn.addEventListener('click', () => {
        confirmBtn.disabled = true;
-       cancelBtn.disabled = true;
-
-       const failures = [];
-       let done = 0;
-
-       // Sequential on purpose. deleteFile routes each row to either the
-       // native file layer or Graph and rewrites the in-memory lists after
-       // each one, so running them in parallel races those rewrites against
-       // each other and loses the per-file error.
-       for (const video of targets) {
-           confirmBtn.textContent = `Deleting ${done + 1}/${targets.length}...`;
-           statusEl.textContent = video.filename || '';
-           try {
-               await deleteFile(video);
-           } catch (err) {
-               console.error(`Bulk delete failed for ${video.filename}:`, err);
-               failures.push(`${video.filename || video.oneDriveId}: ${err.message}`);
-           }
-           done++;
-       }
-
-       // deleteFile already pulls each row out of basketVideos, but the ids
-       // linger in selectedBasketIds as phantom ticks. Drop the lot.
-       if (typeof window.clearBasketSelection === 'function') window.clearBasketSelection();
-       if (typeof window.renderBasket === 'function') window.renderBasket();
-       if (typeof window.updateBasketHighlights === 'function') window.updateBasketHighlights();
-
-       running = false;
        modal.remove();
-
-       const okCount = targets.length - failures.length;
-       if (failures.length) {
-           alert(`Deleted ${okCount} of ${targets.length}.\n\nFailed:\n` +
-                 failures.slice(0, 10).join('\n') +
-                 (failures.length > 10 ? `\n...and ${failures.length - 10} more` : ''));
-       } else {
-           alert(`Successfully deleted ${okCount} file${okCount === 1 ? '' : 's'}`);
-       }
+       // deleteFile pulls each row out of basketVideos as it goes, but the ids
+       // would linger in selectedBasketIds as phantom ticks. Drop the lot now,
+       // so the basket is free for the next thing while these delete.
+       if (typeof window.clearBasketSelection === 'function') window.clearBasketSelection();
+       if (typeof window.updateBasketHighlights === 'function') window.updateBasketHighlights();
+       scrayBgDeleteEnqueue(targets);
    });
 }
 window.showMoveFileModal = showMoveFileModal;

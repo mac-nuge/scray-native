@@ -12,6 +12,8 @@
  *   directLink    where a 1pass size's link leads (for the Storage Box server download)
  *   photos        TeenMegaWorld's photo pages, 1pass's photo page list
  *   deleteFile    a file this helper downloaded, from the download folder
+ *   upload / uploadStatus / uploadForget   (native 15.229) 📱 This phone, then ⬆ to Hetzner: the page gets the upload URL
+ *                 from upload_session, the app sends the file up with its own phone uploader, the page catalogues it
  *   known / libIndex / fgtPerf / ack / selectors   what the extension keeps for its badges: nothing to keep here
  * Not here: a TeenMegaWorld photos zip (photo), and ⬇ Here, then ⬆ (the Storage Box upload is by hand on the phone). */
 (function () {
@@ -218,6 +220,9 @@
       case 'photos': return photos(String(a.url || ''));
       case 'photo': return Promise.reject(new Error('a TeenMegaWorld photos zip can only be read in Chrome with the extension'));
       case 'deleteFile': return br('delete', { file: String(a.file || '') });
+      case 'upload': return br('upload', { id: String(a.id || ''), file: String(a.file || ''), uploadUrl: String(a.uploadUrl || ''), size: +a.size || 0 });
+      case 'uploadStatus': return br('uploadStatus', { id: String(a.id || '') });
+      case 'uploadForget': return br('uploadForget', { id: String(a.id || '') });
       case 'tabScrape': case 'fetch': return Promise.reject(new Error('not on the phone'));
       default: return Promise.reject(new Error('the phone helper doesn\'t do ' + cmd));
     }

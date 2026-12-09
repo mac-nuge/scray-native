@@ -4,6 +4,28 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### native 15.229 · browse 15.454 — test: download log phone then Hetzner and a foldable menu
+<!-- 2026-12-09T12:29Z -->
+- **Asked:**
+  - (1) a download choice on the phone that goes from the phone straight on to Hetzner;
+  - (2) a way to hide the menu at the top of download-log.php on the phone, which takes up too much room.
+- **(1) 📱 This phone, then ⬆ to Hetzner** (`download-log.php` + `members-logbridge.js` + `ScrayMembers.swift`, **needs the IPA**). This is a third choice in the phone's download dialog, with *then delete it from the phone* (on unless unticked).
+  - Each row is noted, as the computer's ⬇ Here, then ⬆ does (`dlg_relay`, `phone: 1`).
+  - Once its download is done, the page gets an upload URL for the box folder (`upload_session`, the site's upload folder, else `<network>/<site>`).
+  - The app sends the file with **its own phone uploader**, through new bridge ops `upload` / `uploadStatus` / `uploadForget` → `ScrayUploads` → the gateway's `/up/` receiver. The row shows *⬆ n% to the Storage Box*.
+  - `upload_done` catalogues it (`on_phone: false`), and the row is marked uploaded exactly as Upload to library does. That part of `upDone` is now `upNoted`, shared by both. Then the phone copy is deleted with the usual Undo countdown.
+  - A failure shows on the row (so in **Failed**) and in Activity.
+  - **The catch:** the app's uploader reads from Scray's video folder, so the in-app browser's download folder (⋯ › Save Downloads To) has to be that folder or one inside it. If it isn't, the row says so.
+  - The upload only accepts files the helper downloaded, or ones named the log's way.
+- **(2) ▴ Menu / ▾ Menu** (`download-log.php`) is a button by the title on screens up to 900 px wide. Folded, only the title, the badge and the search stay; the views, filters, settings and the Add box go. It's remembered (`dlg_hdmin`).
+- **Also:** the delete countdown says *from this phone* on the phone.
+- **Tested:** `php -l`, `node --check`, and the real page in headless Chromium at phone width with a mock app bridge:
+  - choosing the new option stored `{mode:'phoneup',del:true}`;
+  - a download noted the row, then when done asked `upload_session` for `/TeenMegaWorld/Anal-Angels`, handed the file and URL to the app, polled it to finished, sent `upload_done`, marked the row uploaded with the box path and key, cleared the note and started the delete countdown;
+  - the menu folded and stayed folded.
+  
+  The Swift was compiled by the Remote IPA build on the branch (see the PR). It hasn't been tried on a phone.
+
 ### native 15.228 · browse 15.453 — test: download log destinations for the phone
 <!-- 2026-12-09T12:21Z -->
 - **Asked:** the ⬇ destination dialog wasn't adapted for the phone. It still offered Chrome's Downloads folder, a folder inside it, Save as and ⬇ Here, then ⬆, none of which apply there.

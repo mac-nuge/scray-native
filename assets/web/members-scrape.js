@@ -1,4 +1,4 @@
-/* members-scrape.js (native 15.225) - a copy of scray-browse extensions/scray-download-log/scrape.js (extension 1.22),
+/* members-scrape.js (native 15.225) - a copy of scray-browse extensions/scray-download-log/scrape.js (extension 1.23),
  * the download log extension's page reading, run by the members helper (members-helper.js, ScrayMembers.swift).
  * Keep it in step with that file: copy it over when it changes. */
 // Scray download log: reads a scene page's title, site and performers. Shared by site.js (the live page) and
@@ -154,6 +154,17 @@ function scrayDlDownloadEl(doc, sel) {
 // "<w>x<h> <MB> MB MP4". Cover: the gallery thumbnail, on the same image host as the scene's photo thumbnails.
 var SCRAY_DL_FORMATS = ['uhd', 'fhd', 'hd', 'sd', 'low'];   // biggest first
 
+/** 1.23 (browse 15.455): a scene's tags from its tag links - their text, once each (case aside), in page order, at most 60. */
+function scrayDlTagList(links, t) {
+  var seen = {}, out = [];
+  Array.prototype.forEach.call(links, function (a) {
+    var x = t(a).replace(/,\s*$/, '');
+    if (!x || x.length > 60 || seen[x.toLowerCase()] || out.length >= 60) return;
+    seen[x.toLowerCase()] = 1; out.push(x);
+  });
+  return out;
+}
+
 function scrayDl1Pass(doc, base) {
   var t = function (e) { return e ? String(e.textContent || '').replace(/\s+/g, ' ').trim() : ''; };
   var id = ((String(base || '').match(/\/scene\/(\d+)/) || [])[1]) || '';
@@ -191,7 +202,9 @@ function scrayDl1Pass(doc, base) {
   if (thumb && id) { try { var u = new URL(thumb.getAttribute('src'), base || doc.baseURI); cover = u.origin + '/img/thumbs/gallery/' + id + '-thumb.jpg'; } catch (e) { cover = ''; } }
   var photos = 0;
   Array.prototype.some.call(doc.querySelectorAll('a,li,button,[role="tab"]'), function (e) { var m = t(e).match(/^photos\s*\((\d+)\)$/i); if (m) { photos = +m[1]; return true; } return false; });
-  return { title: title, site: site, performers: performers, perfLinks: perfLinks, formats: formats, cover: cover, photos: photos };
+  // 1.23 (browse 15.455): the scene's tags - the "Tags" box, links to /scenes/tag/<slug>
+  var tags = scrayDlTagList(doc.querySelectorAll('.tags a[href*="/tag/"]'), t);
+  return { title: title, site: site, performers: performers, perfLinks: perfLinks, formats: formats, cover: cover, photos: photos, tags: tags };
 }
 
 // ---- 1.18 (browse 15.429): TeenMegaWorld's members area (members.teenmegaworld.net), read from its own page layout ----
@@ -230,7 +243,10 @@ function scrayDlTmw(doc, base) {
   Array.prototype.some.call(doc.querySelectorAll('a.download-element[href]'), function (a) { var u = abs(a.getAttribute('href')); if (/\.zip(?:$|[?#])/i.test(u)) { zip = u; return true; } return false; });
   var cv = doc.querySelector('#video-cover-image'), cover = cv ? abs(cv.getAttribute('src') || '') : '';
   var dm = doc.querySelector('meta[property="video:release_date"]');
-  return { title: title, site: site, performers: performers, perfLinks: perfLinks, formats: formats, cover: cover, photos: 0, zip: zip,
+  // 1.23 (browse 15.455): the scene's tags - the a.video-tag-link pills (/categories/<slug>.html), all on the page even while
+  // folded behind View more
+  var tags = scrayDlTagList(doc.querySelectorAll('a.video-tag-link'), t);
+  return { title: title, site: site, performers: performers, perfLinks: perfLinks, formats: formats, cover: cover, photos: 0, zip: zip, tags: tags,
            date: dm ? String(dm.getAttribute('content') || '').slice(0, 10) : '' };
 }
 
@@ -284,11 +300,13 @@ function scrayDlScrape(doc, sel, base) {
     if (b.performers.length) r.performers = b.performers;
     r.perfLinks = b.perfLinks;   // 1.12: {} when no performer panels - so download-log.php reads the page only once for them
     r.formats = b.formats; r.cover = b.cover; r.photos = b.photos; r.builtin = true;
+    r.tags = b.tags;   // 1.23: [] when the scene has none - so download-log.php reads the page only once for them
   } else if (/(^|\.)teenmegaworld\.net$/.test(host)) {   // 1.18 (browse 15.429)
     var w = scrayDlTmw(doc, base);
     // 1.18.2: TeenMegaWorld's own reading or nothing - the guesses read its menus ("Teen Mega World", "SITES") as a scene
     r.title = w.title; r.site = w.site; r.performers = w.performers;
     r.perfLinks = w.perfLinks; r.formats = w.formats; r.cover = w.cover; r.photos = 0; r.builtin = true; r.zip = w.zip;
+    r.tags = w.tags;   // 1.23
     if (w.date) r.date = w.date;
   } else { r.formats = []; r.cover = ''; r.photos = 0; }
   return r;

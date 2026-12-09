@@ -187,6 +187,7 @@
       if (R.site) set.site = R.site; else miss.push('site');
       if (R.performers && R.performers.length) set.performers = R.performers; else miss.push('performers');
       if (R.perfLinks) set.perf_links = R.perfLinks;
+      if (Array.isArray(R.tags)) set.tags = R.tags;   // native 15.231: the scene's tags (members-scrape.js 1.23)
       if (R.formats && R.formats.length) set.formats = R.formats.map(function (f) { return { fmt: f.fmt, label: f.label, res: f.res, h: f.h, mb: f.mb }; });
       if (R.cover) set.cover = R.cover;
       if (R.photos) set.photos = R.photos;

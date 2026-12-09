@@ -4,6 +4,27 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### native 15.231 · browse 15.455 — test: download log scene tags
+<!-- 2026-12-09T13:27Z -->
+- **Asked:** pull through each scene's tags on the download log, for 1passforallsites and TeenMegaWorld.
+- **Reading (`extensions/scray-download-log/scrape.js` → extension **1.23**; native's copy `members-scrape.js`):** each site's own reader now also returns `tags`, looked at on the real pages first:
+  - **1passforallsites:** the links in the scene's *Tags* box (`.tags a[href*="/tag/"]`).
+  - **TeenMegaWorld:** the `a.video-tag-link` pills. They're all on the page even while folded behind *View more*.
+  - The site's own text and order are kept, each tag once, at most 60. The site's format tags (*HD Video*, *Ultra HD*, *Photos*) come through too, since the site lists them as tags.
+  - A scene with no tags reads as an empty list, so it isn't read again for them.
+  - Checked in the browser on live scenes from both sites, on the open page and on a fetched copy (how download-log.php reads them): 1pass scenes 5180, 5181, 4000 and 1200, and TMW *Perfect morning* (17 tags).
+- **Saved (`api.php` dl_log):** new column `tags_json` (NULL means not read yet). `update` takes `tags`, and `list` returns `tags`.
+- **Shown (`download-log.php`):**
+  - Small, faint pills under the site and performers.
+  - A click on a tag puts it in the search box.
+  - The search now looks in tags too.
+  - The Read button's hint mentions tags.
+- **Read again once:** with extension 1.23, scenes read before (not forgotten, and not with a failed read) are read again in the background, 2 at a time, to fill in their tags. This is the same as the perf-links backfill.
+- **Phone (`members-helper.js`, native):** the Members Helper's reading saves the tags too. Its `members-scrape.js` stays a copy of the extension's file (now 1.23).
+- **Needs:** reload the extension in chrome://extensions (1.23) for the computer. The phone gets it on Reload now, with no IPA build.
+- **Tested:** `php -l` on api.php and download-log.php; `node --check` on the page's script, scrape.js, members-scrape.js and members-helper.js; manifest JSON parses; the two scraper copies are identical apart from native's header. The tag pills escape the text, and the search finds a row by its tag. The save on the server and the page haven't been run here.
+- **Files:** browse `api.php`, `download-log.php`, `extensions/scray-download-log/{scrape.js,manifest.json,README.md}`, `VERSION.txt`; native `assets/web/members-scrape.js`, `assets/web/members-helper.js`, `assets/web/VERSION`.
+
 ### picker 15.157 / native 15.230 — test: bulk delete runs in the background
 <!-- 2026-12-09T13:19Z -->
 - **Asked:** when deleting several files, carry on in the background instead of in the modal, so other things can be done meanwhile.

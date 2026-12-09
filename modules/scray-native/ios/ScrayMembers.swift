@@ -35,6 +35,20 @@
 //                                  sends its files from a signed address the
 //                                  Storage Box server can fetch itself)
 //
+// native 15.227 - the download log page too. On download-log.php (on the
+// api.php host only) it runs members-scrape.js + members-logbridge.js, which
+// stand in for the Chrome extension's bridge.js: the page then reads scenes,
+// downloads (to this phone, under the log's names), fingerprints, deletes and
+// shows photos as it does in Chrome with the extension. For that page the
+// bridge also answers:
+//   fetch { url }               -> { status, finalUrl, html }: a members page,
+//                                  with the browser's members sign-in
+//   cancel { url }              -> stops a download this started
+//   delete { file }             -> removes a file this helper downloaded (or
+//                                  one named the log's way) from the download
+//                                  folder
+// and a finished download's status carries its oshash.
+//
 // Finished and failed downloads are also passed to Native's own page as
 // window.scrayMembersEvent({ type: 'done' | 'failed', ... }) - that's where
 // uploading to the Storage Box happens (assets/web/members.js).
@@ -57,8 +71,9 @@ final class ScrayMembers: NSObject, WKScriptMessageHandlerWithReply {
     /// What the page may ask api.php for. The download log, nothing else.
     private static let allowedActions: Set<String> = ["dl_log"]
 
-    /// Run in this order, as one script.
-    private static let files = ["members-scrape.js", "members-helper.js"]
+    /// Run in this order, as one script: on a members page, and on the log page (native 15.227).
+    private static let memberFiles = ["members-scrape.js", "members-helper.js"]
+    private static let logFiles = ["members-scrape.js", "members-logbridge.js"]
 
     private let d = UserDefaults.standard
     private static let enabledKey = "scray.members.enabled"
@@ -67,13 +82,16 @@ final class ScrayMembers: NSObject, WKScriptMessageHandlerWithReply {
     /// The browser, which receives the downloads this starts (WKDownloadDelegate).
     private weak var browser: AnyObject?
 
-    private var scriptCache: (at: Date, src: String)?
+    /// The browser's own Cancel (native 15.227), set by ScrayBrowser - its job list is private to it.
+    var cancelJob: ((String) -> Void)?
+
+    private var scriptCache: [String: (at: Date, src: String)] = [:]
 
     // MARK: - Settings
 
     var enabled: Bool {
         get { d.bool(forKey: Self.enabledKey) }
-        set { d.set(newValue, forKey: Self.enabledKey); scriptCache = nil }
+        set { d.set(newValue, forKey: Self.enabledKey); scriptCache = [:] }
     }
 
     /// Delete the phone's copy once it's in the library. On unless turned off.
@@ -85,6 +103,14 @@ final class ScrayMembers: NSObject, WKScriptMessageHandlerWithReply {
     func isMembersPage(_ url: URL?) -> Bool {
         guard let h = url?.host?.lowercased() else { return false }
         return Self.hosts.contains { h == $0 || h.hasSuffix("." + $0) }
+    }
+
+    /// download-log.php on the api.php host (native 15.227).
+    func isLogPage(_ url: URL?) -> Bool {
+        guard let u = url, u.scheme?.lowercased() == "https",
+              u.path.lowercased().hasSuffix("/download-log.php"),
+              let h = u.host?.lowercased(), let api = ScrayBrowserSync.shared.apiHost else { return false }
+        return h == api
     }
 
     // MARK: - ScrayBrowser's hooks
@@ -104,10 +130,12 @@ final class ScrayMembers: NSObject, WKScriptMessageHandlerWithReply {
 
     /// webView(_:didFinish:) - a members page has loaded: run the helper in it.
     func pageLoaded(_ webView: WKWebView) {
-        guard enabled, isMembersPage(webView.url) else { return }
-        loadScripts { [weak self, weak webView] src in
-            guard let self = self, let webView = webView, let src = src,
-                  self.enabled, self.isMembersPage(webView.url) else { return }
+        guard enabled else { return }
+        let log = isLogPage(webView.url)
+        guard log || isMembersPage(webView.url) else { return }
+        loadScripts(log ? Self.logFiles : Self.memberFiles) { [weak self, weak webView] src in
+            guard let self = self, let webView = webView, let src = src, self.enabled,
+                  log ? self.isLogPage(webView.url) : self.isMembersPage(webView.url) else { return }
             webView.evaluateJavaScript(src, in: nil, in: Self.world) { result in
                 if case .failure(let e) = result { NSLog("[members] helper didn't run: \(e.localizedDescription)") }
             }
@@ -117,7 +145,7 @@ final class ScrayMembers: NSObject, WKScriptMessageHandlerWithReply {
     /// ⋯ > Members Helper. Returns the new state.
     func toggle(in webView: WKWebView?) -> Bool {
         enabled.toggle()
-        if let wv = webView, isMembersPage(wv.url) {
+        if let wv = webView, isMembersPage(wv.url) || isLogPage(wv.url) {
             if enabled { pageLoaded(wv) }
             else { wv.evaluateJavaScript("window.__scrayMembers && window.__scrayMembers.off(); true;", in: nil, in: Self.world) { _ in } }
         }
@@ -135,30 +163,31 @@ final class ScrayMembers: NSObject, WKScriptMessageHandlerWithReply {
         return raw.hasSuffix("/") ? String(raw.dropLast()) : raw
     }()
 
-    private func loadScripts(_ done: @escaping (String?) -> Void) {
+    private func loadScripts(_ files: [String], _ done: @escaping (String?) -> Void) {
         let finish: (String?) -> Void = { s in DispatchQueue.main.async { done(s) } }
-        if let c = scriptCache, Date().timeIntervalSince(c.at) < 120 { finish(c.src); return }
+        let key = files.joined(separator: "+")
+        if let c = scriptCache[key], Date().timeIntervalSince(c.at) < 120 { finish(c.src); return }
         guard let base = Self.remoteBase else {
-            let s = bundledScripts()
-            if let s = s { scriptCache = (Date(), s) }
+            let s = bundledScripts(files)
+            if let s = s { scriptCache[key] = (Date(), s) }
             finish(s)
             return
         }
         var parts: [String] = []
         func next(_ i: Int) {
-            if i >= Self.files.count {
+            if i >= files.count {
                 let s = parts.joined(separator: "\n;\n") + "\n;true;"
-                DispatchQueue.main.async { self.scriptCache = (Date(), s) }
+                DispatchQueue.main.async { self.scriptCache[key] = (Date(), s) }
                 finish(s)
                 return
             }
-            guard let url = URL(string: base + "/" + Self.files[i]) else { finish(bundledScripts()); return }
+            guard let url = URL(string: base + "/" + files[i]) else { finish(bundledScripts(files)); return }
             let req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
             URLSession.shared.dataTask(with: req) { data, resp, _ in
                 let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
                 guard code == 200, let data = data, let s = String(data: data, encoding: .utf8) else {
-                    NSLog("[members] \(Self.files[i]) didn't load from staging (HTTP \(code)) - using the app's copy")
-                    finish(self.bundledScripts())
+                    NSLog("[members] \(files[i]) didn't load from staging (HTTP \(code)) - using the app's copy")
+                    finish(self.bundledScripts(files))
                     return
                 }
                 parts.append(s)
@@ -168,9 +197,9 @@ final class ScrayMembers: NSObject, WKScriptMessageHandlerWithReply {
         next(0)
     }
 
-    private func bundledScripts() -> String? {
+    private func bundledScripts(_ files: [String]) -> String? {
         var parts: [String] = []
-        for f in Self.files {
+        for f in files {
             guard let url = Bundle.main.url(forResource: "web/" + f, withExtension: nil),
                   let s = try? String(contentsOf: url, encoding: .utf8) else { return nil }
             parts.append(s)
@@ -187,8 +216,13 @@ final class ScrayMembers: NSObject, WKScriptMessageHandlerWithReply {
             replyHandler(nil, "bad message"); return
         }
         guard enabled else { replyHandler(nil, "the members helper is off (⋯ > Members Helper)"); return }
-        guard isMembersPage(message.frameInfo.request.url ?? message.webView?.url) else {
-            replyHandler(nil, "not a members page"); return
+        let from = message.frameInfo.request.url ?? message.webView?.url
+        let onMembers = isMembersPage(from), onLog = isLogPage(from)
+        guard onMembers || onLog else { replyHandler(nil, "not a members page"); return }
+        // native 15.227: what each page may ask for
+        let membersOnly: Set<String> = ["api"], logOnly: Set<String> = ["fetch", "cancel", "delete"]
+        if (membersOnly.contains(op) && !onMembers) || (logOnly.contains(op) && !onLog) {
+            replyHandler(nil, "not from this page: \(op)"); return
         }
         switch op {
         case "hello":
@@ -210,6 +244,12 @@ final class ScrayMembers: NSObject, WKScriptMessageHandlerWithReply {
             replyHandler(statusList(), nil)
         case "resolve":
             resolve(body, webView: message.webView, reply: replyHandler)
+        case "fetch":
+            fetchPage(body, webView: message.webView, reply: replyHandler)
+        case "cancel":
+            cancel(body, reply: replyHandler)
+        case "delete":
+            deleteFile(body, reply: replyHandler)
         default:
             replyHandler(nil, "unknown op \(op)")
         }
@@ -226,6 +266,8 @@ final class ScrayMembers: NSObject, WKScriptMessageHandlerWithReply {
         var saved: String?
         var error: String?
         var at: Date
+        var oshash: String? = nil
+        var size: Int64 = 0
     }
 
     /// This session's members downloads, by the file address they were started with.
@@ -264,7 +306,7 @@ final class ScrayMembers: NSObject, WKScriptMessageHandlerWithReply {
                         scene: body["scene"] as? String ?? "", jobID: nil, state: "starting",
                         saved: nil, error: nil, at: Date())
         var req = URLRequest(url: url)
-        if let page = webView.url?.absoluteString { req.setValue(page, forHTTPHeaderField: "Referer") }
+        if isMembersPage(webView.url), let page = webView.url?.absoluteString { req.setValue(page, forHTTPHeaderField: "Referer") }
         webView.startDownload(using: req) { download in
             download.delegate = delegate
         }
@@ -295,11 +337,48 @@ final class ScrayMembers: NSObject, WKScriptMessageHandlerWithReply {
     /// deliverOnMain: saved into the download folder.
     func finished(jobID: String?, saved: URL) {
         guard let key = key(forJob: jobID), var j = jobs[key] else { return }
-        j.state = "done"; j.saved = saved.lastPathComponent
+        j.saved = saved.lastPathComponent
         jobs[key] = j
-        let size = (try? saved.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-        tellApp(["type": "done", "url": j.url, "scene": j.scene, "file": saved.lastPathComponent,
-                 "size": size, "deleteAfter": deleteAfterUpload])
+        // native 15.227: its oshash (the library's fingerprint), read in the folder's scope, before it counts as done
+        let name = saved.lastPathComponent
+        DispatchQueue.global(qos: .utility).async {
+            let fp = ScrayDownloadFolder.shared.access { (folder: URL) -> (hash: String, size: Int64)? in
+                Self.oshash(of: folder.appendingPathComponent(name))
+            }
+            DispatchQueue.main.async {
+                guard var j2 = self.jobs[key] else { return }
+                j2.state = "done"; j2.oshash = fp?.hash; j2.size = fp?.size ?? 0
+                self.jobs[key] = j2
+                var ev: [String: Any] = ["type": "done", "url": j2.url, "scene": j2.scene, "file": name,
+                                         "size": j2.size, "deleteAfter": self.deleteAfterUpload]
+                if let h = j2.oshash { ev["oshash"] = h }
+                self.tellApp(ev)
+            }
+        }
+    }
+
+    /// OpenSubtitles' hash, as Stash and the library use: size + the 64-bit
+    /// little-endian words of the first and last 64 KB.
+    static func oshash(of url: URL) -> (hash: String, size: Int64)? {
+        guard let fh = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? fh.close() }
+        let size = (try? fh.seekToEnd()).map { Int64($0) } ?? 0
+        let chunk: Int64 = 65536
+        guard size >= chunk * 2 else { return nil }
+        func sum(at offset: Int64) -> UInt64? {
+            guard (try? fh.seek(toOffset: UInt64(offset))) != nil,
+                  let data = try? fh.read(upToCount: Int(chunk)), data.count == Int(chunk) else { return nil }
+            var s: UInt64 = 0
+            data.withUnsafeBytes { raw in
+                for i in stride(from: 0, to: Int(chunk), by: 8) {
+                    s = s &+ UInt64(littleEndian: raw.loadUnaligned(fromByteOffset: i, as: UInt64.self))
+                }
+            }
+            return s
+        }
+        guard let a = sum(at: 0), let b = sum(at: size - chunk) else { return nil }
+        let h = UInt64(size) &+ a &+ b
+        return (String(format: "%016llx", h), size)
     }
 
     /// The download failed or wasn't saved.
@@ -316,11 +395,30 @@ final class ScrayMembers: NSObject, WKScriptMessageHandlerWithReply {
             var o: [String: Any] = ["url": j.url, "scene": j.scene, "name": j.name, "state": j.state]
             if let s = j.saved { o["file"] = s }
             if let e = j.error { o["error"] = e }
+            if let h = j.oshash { o["oshash"] = h }
+            if j.size > 0 { o["size"] = j.size }
             if let id = j.jobID, let r = recs.first(where: { $0.id == id }) {
                 o["received"] = r.received
                 o["total"] = r.total
             }
             return o
+        }
+    }
+
+    /// A request to a members site carrying the browser's sign-in for it.
+    private func membersRequest(_ url: URL, webView: WKWebView, _ done: @escaping (URLRequest) -> Void) {
+        let host = url.host?.lowercased() ?? ""
+        webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies in
+            let mine = cookies.filter { c in
+                let dom = (c.domain.hasPrefix(".") ? String(c.domain.dropFirst()) : c.domain).lowercased()
+                return host == dom || host.hasSuffix("." + dom)
+            }
+            var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
+            for (k, v) in HTTPCookie.requestHeaderFields(with: mine) { req.setValue(v, forHTTPHeaderField: k) }
+            if self.isMembersPage(webView.url), let page = webView.url?.absoluteString {
+                req.setValue(page, forHTTPHeaderField: "Referer")
+            }
+            done(req)
         }
     }
 
@@ -331,15 +429,9 @@ final class ScrayMembers: NSObject, WKScriptMessageHandlerWithReply {
         guard let raw = body["url"] as? String, let url = URL(string: raw), isMembersPage(url),
               let host = url.host?.lowercased() else { reply(nil, "not a members link"); return }
         guard let webView = webView else { reply(nil, "no page"); return }
-        webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies in
-            let mine = cookies.filter { c in
-                let dom = c.domain.hasPrefix(".") ? String(c.domain.dropFirst()) : c.domain
-                return host == dom.lowercased() || host.hasSuffix("." + dom.lowercased())
-            }
-            var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
-            for (k, v) in HTTPCookie.requestHeaderFields(with: mine) { req.setValue(v, forHTTPHeaderField: k) }
+        membersRequest(url, webView: webView) { base in
+            var req = base
             req.setValue("bytes=0-0", forHTTPHeaderField: "Range")
-            if let page = webView.url?.absoluteString { req.setValue(page, forHTTPHeaderField: "Referer") }
             let cfg = URLSessionConfiguration.ephemeral
             cfg.httpShouldSetCookies = false
             let session = URLSession(configuration: cfg)
@@ -361,6 +453,66 @@ final class ScrayMembers: NSObject, WKScriptMessageHandlerWithReply {
                 }
             }.resume()
             session.finishTasksAndInvalidate()
+        }
+    }
+
+    /// A members page's HTML, fetched with the browser's sign-in (native 15.227:
+    /// the log page reads scenes and photo pages with it).
+    private func fetchPage(_ body: [String: Any], webView: WKWebView?,
+                           reply: @escaping (Any?, String?) -> Void) {
+        guard let raw = body["url"] as? String, let url = URL(string: raw), isMembersPage(url) else {
+            reply(nil, "not a members page"); return
+        }
+        guard let webView = webView else { reply(nil, "no page"); return }
+        membersRequest(url, webView: webView) { req in
+            let cfg = URLSessionConfiguration.ephemeral
+            cfg.httpShouldSetCookies = false
+            let session = URLSession(configuration: cfg)
+            session.dataTask(with: req) { data, resp, err in
+                DispatchQueue.main.async {
+                    if let err = err { reply(nil, err.localizedDescription); return }
+                    guard let http = resp as? HTTPURLResponse, let final = http.url else { reply(nil, "no answer"); return }
+                    let d = data ?? Data()
+                    guard d.count <= 8_000_000 else { reply(nil, "the page is too big to read"); return }
+                    let html = String(data: d, encoding: .utf8) ?? String(decoding: d, as: UTF8.self)
+                    reply(["status": http.statusCode, "finalUrl": final.absoluteString, "html": html], nil)
+                }
+            }.resume()
+            session.finishTasksAndInvalidate()
+        }
+    }
+
+    /// Stops a download this started (native 15.227).
+    private func cancel(_ body: [String: Any], reply: @escaping (Any?, String?) -> Void) {
+        guard let raw = body["url"] as? String, let key = URL(string: raw)?.absoluteString, var j = jobs[key] else {
+            reply(["cancelled": false], nil); return
+        }
+        if let id = j.jobID, j.state == "downloading" || j.state == "starting" { cancelJob?(id) }
+        j.state = "cancelled"
+        jobs[key] = j
+        reply(["cancelled": true], nil)
+    }
+
+    /// Deletes a downloaded file from the download folder (native 15.227). Only
+    /// a file this helper saved, or one named the log's way
+    /// (site-performers-title-720p.mp4), and only at the folder's top level.
+    private func deleteFile(_ body: [String: Any], reply: @escaping (Any?, String?) -> Void) {
+        let name = (body["file"] as? String ?? "").trimmingCharacters(in: .whitespaces)
+        let ours = jobs.values.contains { $0.saved == name }
+        let logStyle = name.range(of: "^[a-z0-9][a-z0-9_-]*\\.(mp4|m4v|mov|mkv|webm)$", options: .regularExpression) != nil
+        guard !name.isEmpty, !name.contains("/"), !name.hasPrefix("."), ours || logStyle else {
+            reply(nil, "only a file the members helper downloaded can be deleted from here"); return
+        }
+        let result: String = ScrayDownloadFolder.shared.access { (folder: URL) -> String? in
+            let f = folder.appendingPathComponent(name)
+            guard FileManager.default.fileExists(atPath: f.path) else { return "gone" }
+            return (try? FileManager.default.removeItem(at: f)) != nil ? "deleted" : "failed"
+        } ?? "nofolder"
+        switch result {
+        case "deleted": reply(["deleted": [name]], nil)
+        case "gone": reply(nil, "the file is no longer in the download folder (\(name)) - moved or deleted already")
+        case "nofolder": reply(nil, "no download folder (⋯ › Save Downloads To)")
+        default: reply(nil, "couldn't delete \(name)")
         }
     }
 

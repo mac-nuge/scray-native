@@ -53,6 +53,17 @@ final class ScrayDownloadFolder: NSObject, UIDocumentPickerDelegate {
         pickCompletion = nil
     }
 
+    /// The remembered folder, inside its security scope for the length of
+    /// `body` (native 15.227). nil when there's no folder or it can't be opened.
+    func access<T>(_ body: (URL) -> T?) -> T? {
+        guard let data = UserDefaults.standard.data(forKey: Self.bookmarkKey) else { return nil }
+        var stale = false
+        guard let folder = try? URL(resolvingBookmarkData: data, bookmarkDataIsStale: &stale) else { return nil }
+        guard folder.startAccessingSecurityScopedResource() else { return nil }
+        defer { folder.stopAccessingSecurityScopedResource() }
+        return body(folder)
+    }
+
     /// The file already in the remembered folder under this name, or nil
     /// (native 13.199). Used to ask before a download lands on top of one.
     func existingFile(named name: String) -> URL? {

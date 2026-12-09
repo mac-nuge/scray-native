@@ -407,6 +407,7 @@ final class ScrayBrowserViewController: UIViewController,
         config.userContentController.add(messageProxy, name: "scrayBridge")
         config.setURLSchemeHandler(videoSchemeHandler, forURLScheme: "scray-video")
         ScrayMembers.shared.install(into: config, browser: self)   // members helper (native 15.225)
+        ScrayMembers.shared.cancelJob = { [weak self] id in self?.cancelDownload(id: id) }   // members helper (native 15.227)
 
         // Lets Picker tell it is inside Native's own browser rather than
         // Safari. The "N" button only works here, because this is the only

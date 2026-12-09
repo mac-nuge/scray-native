@@ -4,6 +4,37 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### native 15.227 · browse 15.452 — test: download log on the phone without the extension
+<!-- 2026-12-09T11:20Z -->
+- **Asked:** download-log.php on the phone said *Downloading from here needs the Scray download log extension, in Chrome on the computer*. Do everything the extension does on the phone too, apart from uploading to Hetzner, which is done by hand.
+- **How:** with ⋯ › Members Helper on, the members helper stands in for the extension on download-log.php in Native's in-app browser, on the api.php host only. The page talks to it exactly as it talks to the extension (bridge.js's messages), so the log itself barely changes.
+- **Native (needs the IPA):**
+  - **`ScrayMembers.swift`:**
+    - runs `members-scrape.js` + `members-logbridge.js` on the log page;
+    - takes requests from that page;
+    - three new bridge ops, for that page only:
+      - `fetch`: a members page's HTML, with the browser's members sign-in;
+      - `cancel`: stops a download it started, through the browser's own Cancel;
+      - `delete`: a file it downloaded, or one named the log's way, from the download folder;
+    - a finished download now carries its **oshash**, read from the saved file.
+  - **`ScrayBrowser.swift`:** one more marked hook (`cancelJob`).
+  - **Two small helpers:** `ScrayDownloadFolder.access` (the folder in its security scope) and `ScrayBrowserSync.apiHost`.
+- **Native web layer (Reload now): `members-logbridge.js`** (new) answers the page's requests:
+  - **scrape:** reads the scene page.
+  - **download:** queued, so many at a time as the page's *at once* setting (default 2). It reads the scene's size link and downloads it to the browser's download folder under the log's name (`site-performers-title-720p.mp4`). Queued → downloading → done / failed and the file's oshash come back through `pull`, as the extension's events do, so the rows, Downloaded, Failed, Activity and the oshash StashDB check all work.
+  - **dlCancel, directLink** (☁ server downloads of 1pass), **photos** (TeenMegaWorld's photo pages, 1pass's photo list) and **deleteFile**.
+  - **Not on the phone:** a TeenMegaWorld photos zip, and ⬇ Here, then ⬆ (upload by hand: ⋯ › Upload). The download *folder* choices don't apply: everything goes to ⋯ › Save Downloads To.
+- **Browse (`download-log.php`):**
+  - The helper arrives after the page has started, so it sends **`scray-dl-ready`**. The page then checks again and starts what needs the extension: reading unread scenes, the event pull and the *at once* limit.
+  - The badge reads **Phone helper** and says what it does.
+- **Tested:** `php -l`, `node --check`, and the real download-log.php in headless Chromium with a mock app bridge:
+  - the badge went from *No extension* to *Phone helper*;
+  - scrape read a mock TeenMegaWorld scene;
+  - a download was queued, the size link sent to the app under the log's name, and the row went to done with its file name, size, got_fmt and oshash;
+  - deleteFile reached the app.
+
+  The Swift was compiled by the Remote IPA build on the branch (see the PR). It hasn't been tried on a phone.
+
 ### native 15.226 — test: members helper reads scenes and save again for downloads
 <!-- 2026-12-09T09:29Z -->
 - **Asked:**

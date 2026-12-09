@@ -60,6 +60,10 @@ final class ScrayBrowserSync {
         if let k = key, !k.isEmpty { d.set(k, forKey: Self.keyKey) }
     }
 
+    /// The host api.php is on (native 15.227: the members helper serves the
+    /// download log page there, and nowhere else).
+    var apiHost: String? { d.string(forKey: Self.apiKey).flatMap { URL(string: $0)?.host?.lowercased() } }
+
     var isConfigured: Bool { d.string(forKey: Self.apiKey) != nil && d.string(forKey: Self.keyKey) != nil }
 
     struct Failure: LocalizedError {

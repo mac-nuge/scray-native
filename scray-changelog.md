@@ -4,6 +4,29 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### native 15.226 — test: members helper reads scenes and save again for downloads
+<!-- 2026-12-09T09:29Z -->
+- **Asked:**
+  - (1) The phone's members helper didn't fill in the scenes' details for the log.
+  - (2) With *Ask Every Time*, dismissing the Save sheet by mistake left the finished download stuck in Downloads, and the only way out was to cancel it and download it again.
+- **(1) `members-helper.js` (Reload now):** + Add all only put the links on the log, so those rows had no details. The phone had nothing doing what the desktop's *Read missing* does through the extension.
+  - **+ Add all** now reads each scene it added. The helper runs inside the members site, signed in, so it fetches each scene page in the background, two at a time, reads it with the same `scrayDlScrape` as the scene bar, and saves the title, site, performers and their links, sizes, cover and photo count. The bar shows *Reading n of N…* with **■ Stop reading**.
+  - **Read missing (N)** is on every page of the site. It reads this site's log rows with no title yet that aren't forgotten, including ones added on the desktop. A row that can't be read keeps why in `scrape_error`. Being signed out stops it and says so.
+  - Each site's rows are read only on that site, since its sign-in works only on its own pages.
+- **(2) `ScrayBrowser.swift` / `ScrayDownloadCenter.swift` (needs the IPA):**
+  - **Cause:** the Save sheet's Cancel deleted the temp file and cancelled the row. A swipe-down never reached the delegate at all, and a sheet that never got shown was also lost. In both cases the row stayed at 100%.
+  - **Now:** when a download finishes with *Ask Every Time*, its row is marked **Not saved yet - tap ⤓ to choose where** (orange) before the sheet opens.
+    - Cancelling, swiping the sheet away, or the sheet never appearing keeps the file, and says *Not saved - Downloads › ⤓ to choose where*.
+    - **⤓** on the row, or tapping the row, opens the Save sheet again. 🗑 drops it, along with its temp file.
+    - **Clear** leaves rows still waiting to be saved.
+  - Each open sheet is tracked separately, so a second download finishing doesn't take over the first one's row.
+- **Tested:**
+  - `node --check`.
+  - In headless Chromium, the helper on a mock TeenMegaWorld model page with a mock bridge:
+    - Add all put 4 on the log and read 3; the 4th answered HTTP 500 and its row says so;
+    - Read missing then read an older row with no title, and left a 1pass row alone.
+  - The Swift was compiled by the Remote IPA build on the branch (see the PR). It hasn't been tried on a phone.
+
 ### native 15.225 · browse 15.451 — test: members helper in the in-app browser
 <!-- 2026-12-09T06:22Z -->
 - **Asked:** the download log extension's job, in Scray Native, as an add-on that can be switched off or removed later. Choices made: 1passforallsites downloads go to the server, the phone copy is deleted after upload, and the switch lives in the browser's ⋯ menu. The plan is `claude/members-browser.md`.

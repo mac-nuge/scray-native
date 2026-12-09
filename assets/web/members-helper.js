@@ -6,6 +6,9 @@
  *                 ⬇ on TeenMegaWorld downloads it on this phone (its links carry this phone's IP) under the log's name;
  *                 on 1passforallsites it's queued for the Storage Box server (☁), as download-log.php's server download.
  *   Other pages:  Add all / Forget all for the scene links on the page.
+ *   Any page:     Read missing - fills in this site's log rows that have no details yet (native 15.226), by fetching each
+ *                 scene page in the background (signed in, as this page is) and reading it as the scene bar does.
+ *                 Add all reads the scenes it adds the same way.
  *
  * Talks to api.php's dl_log through the app (the phone's own signed-in key) - never directly.
  * Changes here ship with Settings > Reload now; ScrayMembers.swift is the only part in the IPA. */
@@ -114,7 +117,8 @@
       (fs.length ? '<select data-a="fmt" class="' + (big ? 'big' : '') + '">' + fs.map(function (x) {
         return '<option value="' + esc(x.fmt) + '"' + (x.fmt === FMT ? ' selected' : '') + '>' + (x.mb > BIG_MB ? '⚠ ' : '') + esc(x.label || x.fmt) + (x.mb ? ' · ' + gb(x.mb) : '') + '</option>';
       }).join('') + '</select>' : '') +
-      (fs.length ? '<button class="go" data-a="dl">' + (net === 'tmw' ? '⬇ To this phone' : '☁ To the Storage Box') + '</button>' : '');
+      (fs.length ? '<button class="go" data-a="dl">' + (net === 'tmw' ? '⬇ To this phone' : '☁ To the Storage Box') + '</button>' : '') +
+      extras();
   };
 
   var download = function () {
@@ -168,6 +172,62 @@
     }, 2500);
   };
 
+  // ---- reading scene pages in the background (native 15.226) - as the extension's 'scrape', and download-log.php's ----
+  var READING = null;   // { stop: bool }
+  var readOne = function (url) {
+    return fetch(url, { credentials: 'include', cache: 'no-store' }).then(function (r) {
+      if (/\/login/i.test(new URL(r.url).pathname)) throw new Error('signed out of ' + location.hostname + ' - sign in again');
+      if (!r.ok) throw new Error('the scene page answered HTTP ' + r.status);
+      return r.text().then(function (html) { return { html: html, url: r.url }; });
+    }).then(function (pg) {
+      var R = scrayDlScrape(new DOMParser().parseFromString(pg.html, 'text/html'), {}, pg.url);
+      if (R.signedOut) throw new Error('signed out of ' + location.hostname + ' - sign in again');
+      var set = { scraped_at: true, scrape_error: '' }, miss = [];
+      if (R.title) set.title = R.title; else miss.push('title');
+      if (R.site) set.site = R.site; else miss.push('site');
+      if (R.performers && R.performers.length) set.performers = R.performers; else miss.push('performers');
+      if (R.perfLinks) set.perf_links = R.perfLinks;
+      if (R.formats && R.formats.length) set.formats = R.formats.map(function (f) { return { fmt: f.fmt, label: f.label, res: f.res, h: f.h, mb: f.mb }; });
+      if (R.cover) set.cover = R.cover;
+      if (R.photos) set.photos = R.photos;
+      if (miss.length) set.scrape_error = 'not found on the page (read on the phone): ' + miss.join(', ');
+      return upd(url, set);
+    }, function (e) {
+      if (/signed out/.test(err(e))) throw e;
+      return upd(url, { scrape_error: err(e) });
+    });
+  };
+  /** Reads each, 2 at a time; the bar shows how far it's got and offers Stop. */
+  var readMany = function (urls, what) {
+    if (!urls.length) return Promise.resolve({ ok: 0, bad: 0 });
+    var st = READING = { stop: false }, i = 0, done = 0, ok = 0, bad = 0, signedOut = null;
+    paint();
+    var show = function () { say('Reading ' + (what || 'scenes') + ': ' + done + ' of ' + urls.length + (bad ? ' (' + bad + ' couldn\'t be read)' : '') + '…'); };
+    show();
+    var worker = function () {
+      if (st.stop || signedOut || i >= urls.length) return Promise.resolve();
+      var u = urls[i++];
+      return readOne(u).then(function (it) { done++; if (it && it.title && !it.scrape_error) ok++; else bad++; show(); },
+                             function (e) { done++; bad++; if (/signed out/.test(err(e))) signedOut = e; show(); })
+        .then(worker);
+    };
+    return Promise.all([worker(), worker()]).then(function () {
+      READING = null;
+      if (signedOut) throw signedOut;
+      say((st.stop ? 'Stopped - read ' : 'Read ') + ok + ' of ' + urls.length + (bad ? ' · ' + bad + ' couldn\'t be read (their rows say why)' : ''), bad ? 'bad' : 'good');
+      return { ok: ok, bad: bad };
+    }, function (e) { READING = null; throw e; });
+  };
+  /** This site's log rows with no details yet (not forgotten). */
+  var missing = function () {
+    return ITEMS.filter(function (x) { return !x.title && !x.forgotten_at && scrayDlNet(x.url) === net; }).map(function (x) { return x.url; });
+  };
+  var extras = function () {   // on every page: Read missing, or Stop while reading
+    if (READING) return '<button data-a="stop">■ Stop reading</button>';
+    var n = missing().filter(function (u) { return u !== sceneUrl; }).length;
+    return n ? '<button data-a="readmissing" title="Fill in this site\'s scenes on the log that have no details yet">Read missing (' + n + ')</button>' : '';
+  };
+
   // ---- other pages: the scene links on them ----
   var links = function () {
     var seen = {}, out = [];
@@ -181,12 +241,13 @@
     var ls = links(), inLog = ls.filter(function (u) { return !!byUrl(u); }).length;
     N.textContent = ls.length ? ls.length + ' scene' + (ls.length === 1 ? '' : 's') + ' on this page' : 'No scenes on this page';
     P.textContent = inLog + ' in the log'; P.className = 'p';
-    R.innerHTML = ls.length ? '<button data-a="addall"' + (inLog === ls.length ? ' disabled' : '') + '>+ Add all</button><button data-a="forgetall">🚫 Forget all</button>' : '';
+    R.innerHTML = (ls.length ? '<button data-a="addall"' + (inLog === ls.length || READING ? ' disabled' : '') + '>+ Add all</button><button data-a="forgetall">🚫 Forget all</button>' : '') + extras();
   };
 
   var paint = function () { if (S) paintScene(); else paintList(); };
 
   var act = function (a, el) {
+    if (a === 'stop') { if (READING) { READING.stop = true; say('Stopping after the ones being read…'); } return; }
     if (busy && a !== 'min') return;
     if (a === 'min') { B.classList.toggle('min'); el.textContent = B.classList.contains('min') ? '+' : '–'; return; }
     if (a === 'fmt') { FMT = el.value; paint(); return; }
@@ -197,7 +258,15 @@
     else if (a === 'forget') p = ensure().then(function () { return upd(sceneUrl, { forgotten_at: true, marked_at: null }); }).then(function () { say('Forgotten - hidden in the log from now on'); });
     else if (a === 'unforget') p = upd(sceneUrl, { forgotten_at: null }).then(function () { say('Back in the log', 'good'); });
     else if (a === 'dl') p = download();
-    else if (a === 'addall') p = api('add', { urls: links().slice(0, 500) }).then(function (j) { ITEMS = j.items || ITEMS; say('✓ Added ' + (j.added || []).length + (j.skipped ? ' (' + j.skipped + ' already in the log)' : ''), 'good'); });
+    else if (a === 'addall') p = api('add', { urls: links().slice(0, 500) }).then(function (j) {
+      ITEMS = j.items || ITEMS;
+      var added = j.added || [], msg = '✓ Added ' + added.length + (j.skipped ? ' (' + j.skipped + ' already in the log)' : '');
+      say(msg, 'good');
+      var toRead = added.filter(function (u) { var it = byUrl(u); return it && !it.title; });   // native 15.226: and read them
+      busy = false;
+      return readMany(toRead, 'the ' + toRead.length + ' added').then(function (r) { if (toRead.length) say(msg + ' · read ' + r.ok + (r.bad ? ', ' + r.bad + ' couldn\'t be read' : ''), r.bad ? 'bad' : 'good'); });
+    });
+    else if (a === 'readmissing') { busy = false; p = readMany(missing().filter(function (u) { return u !== sceneUrl; }), 'scenes with no details'); }
     else if (a === 'forgetall') {
       var ls = links();
       if (!confirm('Forget all ' + ls.length + ' scenes on this page?')) { busy = false; say(''); return; }

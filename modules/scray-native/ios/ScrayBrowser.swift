@@ -310,8 +310,9 @@ final class ScrayBrowserViewController: UIViewController,
     /// modal alerts stacking up behind a batch is not a useful way to learn
     /// that the wifi dropped.
     private var wholesaleJobIDs: Set<String> = []
-    private var exportingTempFiles: [URL] = []
-    private var pendingExportJobID: String?
+    /// Ask Every Time's open Save sheets (native 15.226: one per sheet, so a
+    /// second download finishing doesn't take over the first one's row).
+    fileprivate var exportPickers: [ObjectIdentifier: (jobID: String?, file: URL)] = [:]
     /// WKDownload keys we cancelled ourselves in order to pause, so the
     /// resulting failure callback isn't mistaken for a real one.
     private var pausingKeys: Set<ObjectIdentifier> = []
@@ -1679,6 +1680,7 @@ final class ScrayBrowserViewController: UIViewController,
         list.onPause  = { [weak self] id in self?.pauseDownload(id: id) }
         list.onResume = { [weak self] id in self?.resumeDownload(id: id) }
         list.onRetry  = { [weak self] id in self?.retryDownload(id: id) }
+        list.onSave   = { [weak self] id in self?.saveAgain(id: id) }   // native 15.226
         list.onPlayInScray = { [weak self] path in self?.playDownloaded(relativePath: path) }
         let nav = UINavigationController(rootViewController: list)
         presentSafely(nav)
@@ -3817,12 +3819,30 @@ final class ScrayBrowserViewController: UIViewController,
                 }
                 return
             }
-            self.exportingTempFiles.append(fileURL)
-            self.pendingExportJobID = jobID
-            let picker = UIDocumentPickerViewController(forExporting: [fileURL])
-            picker.delegate = self
-            self.presentSafely(picker)
+            // native 15.226: the row now says it's waiting to be saved, with ⤓ Save,
+            // so a sheet cancelled or swiped away (or never shown) can be brought back.
+            if let id = jobID { ScrayDownloadCenter.shared.hold(id: id, file: fileURL) }
+            self.presentExport(fileURL, jobID: jobID)
         }
+    }
+
+    /// Ask Every Time's Save sheet for a downloaded file still in temp.
+    fileprivate func presentExport(_ fileURL: URL, jobID: String?) {
+        let picker = UIDocumentPickerViewController(forExporting: [fileURL])
+        picker.delegate = self
+        picker.presentationController?.delegate = self   // swiped down counts as Cancel
+        exportPickers[ObjectIdentifier(picker)] = (jobID, fileURL)
+        presentSafely(picker)
+    }
+
+    /// ⤓ Save on a Downloads row (native 15.226): the Save sheet again.
+    fileprivate func saveAgain(id: String) {
+        guard let r = ScrayDownloadCenter.shared.records.first(where: { $0.id == id }),
+              r.needsSaving, let file = r.unsavedURL else {
+            showAlert(title: "Can't save it", message: "That download's file has gone - download it again.")
+            return
+        }
+        presentExport(file, jobID: id)
     }
 
     fileprivate func makeTempDestination(filename: String) -> URL? {
@@ -3886,38 +3906,45 @@ final class ScrayBrowserViewController: UIViewController,
     }
 
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        guard let entry = exportPickers.removeValue(forKey: ObjectIdentifier(controller)) else { return }
         // forExporting: hands back where the file actually landed, which is
         // the only way the list can offer to open it again later.
-        if let id = pendingExportJobID {
-            ScrayDownloadCenter.shared.finish(id: id, savedURL: urls.first)
-            pendingExportJobID = nil
-        }
+        if let id = entry.jobID { ScrayDownloadCenter.shared.finish(id: id, savedURL: urls.first) }
+        // It moves the file on success; the enclosing UUID folder is ours to bin.
+        try? FileManager.default.removeItem(at: entry.file.deletingLastPathComponent())
         libraryNeedsRefresh = true
         if let name = urls.first?.lastPathComponent { flash("Saved \(name)") }
-        cleanupExports()
     }
 
     func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
-        if let id = pendingExportJobID {
-            ScrayDownloadCenter.shared.cancel(id: id)
-            pendingExportJobID = nil
-        }
-        cleanupExports()
+        exportDismissed(controller)
     }
 
-    private func cleanupExports() {
-        // forExporting: moves the file on success; on cancel it is still in
-        // temp. Either way the enclosing UUID folder is ours to bin.
-        for url in exportingTempFiles {
-            try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+    /// Cancelled, or swiped away (native 15.226): the file stays in temp and
+    /// its row offers ⤓ Save - it used to be thrown away, leaving the row
+    /// stuck until the download was cancelled and fetched again.
+    fileprivate func exportDismissed(_ controller: UIViewController) {
+        guard let entry = exportPickers.removeValue(forKey: ObjectIdentifier(controller)) else { return }
+        guard entry.jobID != nil else {   // no row to come back to
+            try? FileManager.default.removeItem(at: entry.file.deletingLastPathComponent())
+            return
         }
-        exportingTempFiles.removeAll()
+        flash("Not saved - Downloads › ⤓ to choose where")
     }
 
     fileprivate func showAlert(title: String, message: String) {
         let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "OK", style: .default))
         presentSafely(alert)
+    }
+}
+
+// native 15.226: Ask Every Time's Save sheet swiped away is a Cancel.
+extension ScrayBrowserViewController: UIAdaptivePresentationControllerDelegate {
+    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+        if presentationController.presentedViewController is UIDocumentPickerViewController {
+            exportDismissed(presentationController.presentedViewController)
+        }
     }
 }
 

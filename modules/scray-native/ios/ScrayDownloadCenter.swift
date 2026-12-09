@@ -23,6 +23,17 @@ final class ScrayDownloadRecord {
     var state: State = .active
     var savedURL: URL?
 
+    /// native 15.226: a finished download with nowhere to go yet - Ask Every
+    /// Time's Save sheet was cancelled or swiped away. The file waits in temp
+    /// and the row offers Save again.
+    var unsavedURL: URL?
+
+    /// Finished, not saved anywhere, and the file is still there to save.
+    var needsSaving: Bool {
+        state == .finished && savedURL == nil
+            && unsavedURL.map { FileManager.default.fileExists(atPath: $0.path) } == true
+    }
+
     // ---- Transfer rate -----------------------------------------------
     // Sampled, not averaged over the whole transfer: the question is "how
     // fast is it going now", and an all-time average still reads healthy
@@ -176,8 +187,28 @@ final class ScrayDownloadCenter {
         guard let r = records.first(where: { $0.id == id }) else { return }
         r.state = .finished
         r.savedURL = savedURL
+        if savedURL != nil { r.unsavedURL = nil; r.message = nil }
         if r.total <= 0 { r.total = r.received }
         changed()
+    }
+
+    /// native 15.226: downloaded, and waiting for Ask Every Time's Save sheet.
+    /// Until it's saved the row shows ⤓ Save, so a sheet dismissed by mistake
+    /// can be brought back.
+    func hold(id: String, file: URL) {
+        guard let r = records.first(where: { $0.id == id }) else { return }
+        r.state = .finished
+        r.savedURL = nil
+        r.unsavedURL = file
+        if r.total <= 0 { r.total = r.received }
+        changed()
+    }
+
+    /// The temp copy of a download that was never saved - binned with its row.
+    private func discardUnsaved(_ r: ScrayDownloadRecord) {
+        guard r.savedURL == nil, let f = r.unsavedURL else { return }
+        try? FileManager.default.removeItem(at: f.deletingLastPathComponent())
+        r.unsavedURL = nil
     }
 
     func fail(id: String, message: String) {
@@ -206,12 +237,15 @@ final class ScrayDownloadCenter {
     }
 
     func remove(id: String) {
+        records.filter { $0.id == id }.forEach(discardUnsaved)
         records.removeAll { $0.id == id }
         changed()
     }
 
+    /// Leaves rows still waiting to be saved (native 15.226): clearing the
+    /// list shouldn't throw away a download nobody has put anywhere yet.
     func clearFinished() {
-        records.removeAll { !$0.isLive }
+        records.removeAll { !$0.isLive && !$0.needsSaving }
         changed()
     }
 
@@ -237,6 +271,8 @@ final class ScrayDownloadCell: UITableViewCell {
     /// row is the one thing on screen you want rid of.
     var onRetry: (() -> Void)?
     var onRemove: (() -> Void)?
+    /// native 15.226: a finished download waiting for somewhere to go.
+    var onSave: (() -> Void)?
 
     private let icon = UIImageView()
     private let nameLabel = UILabel()
@@ -246,6 +282,7 @@ final class ScrayDownloadCell: UITableViewCell {
     private let cancelButton = UIButton(type: .system)
     private let retryButton = UIButton(type: .system)
     private let removeButton = UIButton(type: .system)
+    private let saveButton = UIButton(type: .system)
 
     private static let formatter: ByteCountFormatter = {
         let f = ByteCountFormatter()
@@ -283,7 +320,8 @@ final class ScrayDownloadCell: UITableViewCell {
             (pauseButton, "pause.circle", #selector(pauseTapped)),
             (cancelButton, "xmark.circle", #selector(cancelTapped)),
             (retryButton, "arrow.clockwise.circle", #selector(retryTapped)),
-            (removeButton, "trash.circle", #selector(removeTapped))
+            (removeButton, "trash.circle", #selector(removeTapped)),
+            (saveButton, "square.and.arrow.down", #selector(saveTapped))
         ] {
             button.setImage(UIImage(systemName: symbol), for: .normal)
             button.addTarget(self, action: action, for: .touchUpInside)
@@ -294,13 +332,14 @@ final class ScrayDownloadCell: UITableViewCell {
         }
         pauseButton.tintColor = .systemBlue
         retryButton.tintColor = .systemBlue
+        saveButton.tintColor = .systemBlue
         removeButton.tintColor = .tertiaryLabel
         cancelButton.tintColor = .systemRed
 
         // Hidden arranged subviews collapse, so the two failure controls cost
         // nothing on the rows that never show them.
         let row = UIStackView(arrangedSubviews: [icon, text, pauseButton, cancelButton,
-                                                 retryButton, removeButton])
+                                                 retryButton, saveButton, removeButton])
         row.axis = .horizontal
         row.alignment = .center
         row.spacing = 8
@@ -319,6 +358,7 @@ final class ScrayDownloadCell: UITableViewCell {
     @objc private func cancelTapped() { onCancel?() }
     @objc private func retryTapped() { onRetry?() }
     @objc private func removeTapped() { onRemove?() }
+    @objc private func saveTapped() { onSave?() }
 
     /// `number` is the row's position in the list, printed in front of the
     /// name (native 13.200) so a list of near-identical names can be talked
@@ -332,7 +372,8 @@ final class ScrayDownloadCell: UITableViewCell {
         cancelButton.isHidden = !r.isLive
         // Retry needs a source to go back to; a blob built in the page has none.
         retryButton.isHidden = !r.canRetry
-        removeButton.isHidden = r.state != .failed
+        saveButton.isHidden = !r.needsSaving
+        removeButton.isHidden = r.state != .failed && !r.needsSaving
         pauseButton.setImage(UIImage(systemName: r.state == .paused ? "play.circle" : "pause.circle"),
                              for: .normal)
 
@@ -366,6 +407,12 @@ final class ScrayDownloadCell: UITableViewCell {
                 detailLabel.text = "Paused · \(f.string(fromByteCount: r.received))"
             }
 
+        case .finished where r.needsSaving:
+            icon.image = UIImage(systemName: "arrow.down.doc.fill")
+            icon.tintColor = .systemOrange
+            bar.isHidden = true
+            detailLabel.text = "\(f.string(fromByteCount: r.total)) · Not saved yet - tap ⤓ to choose where"
+
         case .finished:
             icon.image = UIImage(systemName: "checkmark.circle.fill")
             icon.tintColor = .systemGreen
@@ -394,7 +441,7 @@ final class ScrayDownloadCell: UITableViewCell {
         let openable = r.state == .finished
             && r.savedURL.map { FileManager.default.fileExists(atPath: $0.path) } == true
         accessoryType = openable ? .disclosureIndicator : .none
-        selectionStyle = openable ? .default : .none
+        selectionStyle = openable || r.needsSaving ? .default : .none
     }
 }
 
@@ -407,6 +454,8 @@ final class ScrayDownloadsViewController: UITableViewController {
     var onPause: ((String) -> Void)?
     var onResume: ((String) -> Void)?
     var onRetry: ((String) -> Void)?
+    /// native 15.226: Save a finished download whose Save sheet was dismissed.
+    var onSave: ((String) -> Void)?
     /// A finished video inside the linked video folder was tapped (native
     /// 13.195). Gets the path relative to that folder; the browser closes and
     /// Scray's player takes it from there.
@@ -531,12 +580,14 @@ final class ScrayDownloadsViewController: UITableViewController {
                 ScrayDownloadCenter.shared.remove(id: record.id)
                 self?.refresh()
             }
+            cell.onSave = { [weak self] in self?.onSave?(record.id) }
         }
         return cell
     }
 
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
+        if let held = record(at: indexPath), held.needsSaving { onSave?(held.id); return }   // native 15.226
         guard let record = record(at: indexPath),
               record.state == .finished,
               let url = record.savedURL,

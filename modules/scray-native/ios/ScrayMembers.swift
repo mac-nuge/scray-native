@@ -48,6 +48,15 @@
 //                                  one named the log's way) from the download
 //                                  folder
 // and a finished download's status carries its oshash.
+// native 15.229 - and 📱 This phone, then ⬆ to Hetzner:
+//   upload { id, file, uploadUrl, size } -> the downloaded file goes up through
+//                                  ScrayUploads (Native's own phone uploader,
+//                                  the gateway's /up/ receiver) to the upload
+//                                  URL the page got from upload_session. The
+//                                  download folder has to be Scray's video
+//                                  folder or a folder inside it, where
+//                                  ScrayUploads reads files from.
+//   uploadStatus { id } / uploadForget { id }
 //
 // Finished and failed downloads are also passed to Native's own page as
 // window.scrayMembersEvent({ type: 'done' | 'failed', ... }) - that's where
@@ -220,7 +229,7 @@ final class ScrayMembers: NSObject, WKScriptMessageHandlerWithReply {
         let onMembers = isMembersPage(from), onLog = isLogPage(from)
         guard onMembers || onLog else { replyHandler(nil, "not a members page"); return }
         // native 15.227: what each page may ask for
-        let membersOnly: Set<String> = ["api"], logOnly: Set<String> = ["fetch", "cancel", "delete"]
+        let membersOnly: Set<String> = ["api"], logOnly: Set<String> = ["fetch", "cancel", "delete", "upload", "uploadStatus", "uploadForget"]
         if (membersOnly.contains(op) && !onMembers) || (logOnly.contains(op) && !onLog) {
             replyHandler(nil, "not from this page: \(op)"); return
         }
@@ -250,6 +259,15 @@ final class ScrayMembers: NSObject, WKScriptMessageHandlerWithReply {
             cancel(body, reply: replyHandler)
         case "delete":
             deleteFile(body, reply: replyHandler)
+        case "upload":
+            upload(body, reply: replyHandler)
+        case "uploadStatus":
+            let id = body["id"] as? String ?? ""
+            replyHandler(["jobs": id.hasPrefix("dl-log-") ? ScrayUploads.shared.status(ids: [id]) : []], nil)
+        case "uploadForget":
+            let id = body["id"] as? String ?? ""
+            if id.hasPrefix("dl-log-") { ScrayUploads.shared.forget(id: id) }
+            replyHandler(true, nil)
         default:
             replyHandler(nil, "unknown op \(op)")
         }
@@ -513,6 +531,47 @@ final class ScrayMembers: NSObject, WKScriptMessageHandlerWithReply {
         case "gone": reply(nil, "the file is no longer in the download folder (\(name)) - moved or deleted already")
         case "nofolder": reply(nil, "no download folder (⋯ › Save Downloads To)")
         default: reply(nil, "couldn't delete \(name)")
+        }
+    }
+
+    /// A downloaded file, relative to Scray's video folder - where ScrayUploads
+    /// reads from (native 15.229). nil when the download folder isn't that
+    /// folder or inside it.
+    private func videoRelative(_ name: String) -> String? {
+        guard let root = BookmarkStore.shared.rootURL else { return nil }
+        let norm = { (u: URL) in u.standardizedFileURL.resolvingSymlinksInPath().path }
+        let rootPath = norm(root)
+        return ScrayDownloadFolder.shared.access { (folder: URL) -> String? in
+            let f = norm(folder)
+            if f == rootPath { return name }
+            if f.hasPrefix(rootPath + "/") { return String(f.dropFirst(rootPath.count + 1)) + "/" + name }
+            // Two bookmarks to one folder don't always resolve to the same spelling
+            // (as ScrayDownloadsViewController.libraryRelativePath allows for).
+            if folder.lastPathComponent == root.lastPathComponent { return name }
+            return nil
+        }
+    }
+
+    /// 📱 This phone, then ⬆ to Hetzner (native 15.229): a file this helper
+    /// downloaded, up to the upload URL the page got from upload_session.
+    private func upload(_ body: [String: Any], reply: @escaping (Any?, String?) -> Void) {
+        let id = body["id"] as? String ?? "", name = body["file"] as? String ?? ""
+        let url = body["uploadUrl"] as? String ?? ""
+        let size = (body["size"] as? NSNumber)?.int64Value ?? 0
+        let ours = jobs.values.contains { $0.saved == name }
+        let logStyle = name.range(of: "^[a-z0-9][a-z0-9_-]*\\.(mp4|m4v|mov|mkv|webm)$", options: .regularExpression) != nil
+        guard id.hasPrefix("dl-log-"), !name.isEmpty, !name.contains("/"), ours || logStyle else {
+            reply(nil, "only a file the members helper downloaded can be uploaded from here"); return
+        }
+        guard let rel = videoRelative(name) else {
+            reply(nil, "the app uploads from Scray's video folder: set ⋯ › Save Downloads To (in the in-app browser) to that folder, or a folder inside it")
+            return
+        }
+        do {
+            try ScrayUploads.shared.start(id: id, relativePath: rel, uploadURL: url, size: size)
+            reply(["started": true, "path": rel], nil)
+        } catch {
+            reply(nil, error.localizedDescription)
         }
     }
 

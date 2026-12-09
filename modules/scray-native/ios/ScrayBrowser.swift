@@ -355,6 +355,7 @@ final class ScrayBrowserViewController: UIViewController,
         webConfig?.userContentController.removeScriptMessageHandler(forName: "scrayStream")
         webConfig?.userContentController.removeScriptMessageHandler(forName: "scrayDownload", contentWorld: ScrayStreamJS.world)
         webConfig?.userContentController.removeScriptMessageHandler(forName: "scrayFetch", contentWorld: ScrayStreamJS.world)
+        ScrayMembers.shared.remove(from: webConfig)   // members helper (native 15.225)
     }
 
     override func viewDidLoad() {
@@ -404,6 +405,7 @@ final class ScrayBrowserViewController: UIViewController,
         // ScrayNativeView's handler, so one page's code works in both.
         config.userContentController.add(messageProxy, name: "scrayBridge")
         config.setURLSchemeHandler(videoSchemeHandler, forURLScheme: "scray-video")
+        ScrayMembers.shared.install(into: config, browser: self)   // members helper (native 15.225)
 
         // Lets Picker tell it is inside Native's own browser rather than
         // Safari. The "N" button only works here, because this is the only
@@ -1745,6 +1747,12 @@ final class ScrayBrowserViewController: UIViewController,
         // native 15.20: the NordVPN app, to turn it on or change server before
         // a site - see nordVPNTapped.
         browser.append(item("Open NordVPN", "network.badge.shield.half.filled") { $0.nordVPNTapped() })
+        // members helper (native 15.225): on / off, per phone - see ScrayMembers.swift
+        browser.append(item(ScrayMembers.shared.enabled ? "Members Helper: On" : "Members Helper: Off",
+                            "person.crop.rectangle.stack") { me in
+            let on = ScrayMembers.shared.toggle(in: me.currentWebView)
+            me.flash(on ? "Members helper on - for memberarea-x.com and TeenMegaWorld" : "Members helper off")
+        })
         let folder = ScrayDownloadFolder.shared
         browser.append(item(folder.hasFolder
                                 ? "Save Downloads To → \(folder.displayName ?? "folder")"
@@ -2579,6 +2587,7 @@ final class ScrayBrowserViewController: UIViewController,
         refreshChrome()
         persistTabs()
         if let url = webView.url { ScrayBrowserSync.shared.recordVisit(url: url, title: webView.title) }
+        ScrayMembers.shared.pageLoaded(webView)   // members helper (native 15.225)
     }
 
     func webView(_ webView: WKWebView,
@@ -3697,6 +3706,7 @@ final class ScrayBrowserViewController: UIViewController,
                     // is written into the folder and the row says so.
                     try? FileManager.default.removeItem(at: fileURL.deletingLastPathComponent())
                     if let id = jobID { ScrayDownloadCenter.shared.fail(id: id, message: "Not saved - a file with that name is already there") }
+                    ScrayMembers.shared.failed(jobID: jobID, message: "Not saved - a file with that name is already there")   // members helper (native 15.225)
                     return
                 }
                 if remember { self.clashChoiceForRun = choice }
@@ -3797,6 +3807,7 @@ final class ScrayBrowserViewController: UIViewController,
             if let saved = saved {
                 try? FileManager.default.removeItem(at: fileURL.deletingLastPathComponent())
                 if let id = jobID { ScrayDownloadCenter.shared.finish(id: id, savedURL: saved) }
+                ScrayMembers.shared.finished(jobID: jobID, saved: saved)   // members helper (native 15.225)
                 self.libraryNeedsRefresh = true
                 self.flash("Saved \(saved.lastPathComponent)")
                 if let id = jobID, self.streamJobIDs.remove(id) != nil {
@@ -3930,14 +3941,19 @@ extension ScrayBrowserViewController: WKDownloadDelegate {
         }
 
         // native 15.202: through sanitizedFilename, so "%20" comes out as a space.
-        let name = sanitizedFilename(suggestedFilename)
+        // members helper (native 15.225): a members download takes the log's name, and no prompt (⬇ was the ask).
+        let membersName = ScrayMembers.shared.name(for: download.originalRequest?.url, suggested: suggestedFilename)
+        let name = membersName ?? sanitizedFilename(suggestedFilename)
         let expected = response.expectedContentLength > 0 ? response.expectedContentLength : 0
+        let ask: (String, Int64, @escaping (Bool, Bool?) -> Void) -> Void = membersName != nil
+            ? { _, _, go in go(true, nil) }
+            : { [weak self] n, size, go in self?.confirmOrClash(filename: n, size: size, completion: go) }
 
         // The completion handler may be called asynchronously, which is what
         // lets the prompt sit in front of it. The transfer only starts once
         // this returns a destination — so everything after the tap is real
         // work, and the bar below shows it happening.
-        confirmOrClash(filename: name, size: expected) { [weak self] proceed, overwrite in
+        ask(name, expected) { [weak self] proceed, overwrite in
             guard let self = self, proceed,
                   let dest = self.makeTempDestination(filename: name) else {
                 completionHandler(nil)   // nil cancels the download
@@ -3953,6 +3969,7 @@ extension ScrayBrowserViewController: WKDownloadDelegate {
             job.progressObs = self.makeProgressObserver(for: job, download: download)
             ScrayDownloadCenter.shared.begin(id: job.id, filename: name, total: expected,
                                              source: download.originalRequest?.url)
+            ScrayMembers.shared.began(url: download.originalRequest?.url, jobID: job.id)   // members helper (native 15.225)
             self.jobs.append(job)
             self.refreshDownloadBar()
             completionHandler(dest)
@@ -3982,6 +3999,7 @@ extension ScrayBrowserViewController: WKDownloadDelegate {
         if let idx = jobs.firstIndex(where: { $0.httpKey == key }) {
             startedByWholesale = wholesaleJobIDs.contains(jobs[idx].id)
             ScrayDownloadCenter.shared.fail(id: jobs[idx].id, message: error.localizedDescription)
+            ScrayMembers.shared.failed(jobID: jobs[idx].id, message: error.localizedDescription)   // members helper (native 15.225)
             jobs[idx].progressObs?.invalidate()
             jobs.remove(at: idx)
             refreshDownloadBar()

@@ -4,6 +4,38 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### native 15.225 · browse 15.451 — test: members helper in the in-app browser
+<!-- 2026-12-09T06:22Z -->
+- **Asked:** the download log extension's job, in Scray Native, as an add-on that can be switched off or removed later. Choices made: 1passforallsites downloads go to the server, the phone copy is deleted after upload, and the switch lives in the browser's ⋯ menu. The plan is `claude/members-browser.md`.
+- **Native — needs an IPA build (once):**
+  - **`ScrayMembers.swift`** (new) is the whole add-on.
+    - **The switch:** ⋯ › **Members Helper: On / Off**, per phone, off by default. While it's off nothing runs and the bridge refuses everything.
+    - **The scripts:** on memberarea-x.com and members.teenmegaworld.net, once a page has loaded, it fetches `members-scrape.js` and `members-helper.js` from the web layer (the staging folder in the Remote app, else the IPA's copy). It runs them in a content world of its own, where the site's scripts can't see them.
+    - **The `scrayMembers` bridge, from that world only:**
+      - `hello`;
+      - `api` → `dl_log` only, through `ScrayBrowserSync.call` with the phone's own key;
+      - `download` → `WKWebView.startDownload` in that tab's session (its cookies and this phone's IP, which TeenMegaWorld's links are tied to);
+      - `resolve` → where a 1pass download link leads, asked with the tab's cookies, for the server download;
+      - `status`.
+    - **Finished and failed downloads** are also passed to Native's own page as `window.scrayMembersEvent`, for the upload step still to come.
+  - **`ScrayBrowser.swift`:** eight one-line hooks, each marked `// members helper`.
+    - Registering and removing the handler; running it when a page loads; the ⋯ line.
+    - In `decideDestinationUsing`, a members download takes the log's name with the file's own extension, with no Download? prompt (⬇ was the ask).
+    - Noting the job it started; finished and failed.
+  - **Removing it:** delete `ScrayMembers.swift` and `assets/web/members-*.js`, remove those lines, then build.
+- **Native web layer — later changes come with Reload now:**
+  - **`members-scrape.js`** is a copy of the extension's `scrape.js` (1.22), to keep in step.
+  - **`members-helper.js`** is the bar at the foot of a members page. On a scene it shows the title, site, performers and what the log knows. It has **+ Add**, **📌 Mark**, **🚫 Forget / Remember**, the size (*Best under 1.5 GB* to start, over 1.5 GB marked ⚠ and red, and asked) and ⬇:
+    - **TeenMegaWorld:** **⬇ To this phone**, under the log's name (`site-performers-title-720p`), with progress, then noted on the log as downloaded.
+    - **1pass:** **☁ To the Storage Box**, the signed link queued with `srv_queue` to `1pass/<site>`.
+    - **Other pages:** **+ Add all** / **🚫 Forget all** for the scene links on the page.
+  - **Not yet:** uploading the phone's file to the Storage Box by itself, then deleting it. For now the bar says to upload it from Scray (⋯ › Upload). That comes next, with Reload now only.
+- **Browse (`api.php`):** `dl_log` is allowed for a phone signed in with its own key (revocable from twofactor.php). Every other `dl_*` action, and the shared device key, are still refused.
+- **Tested:**
+  - `node --check` on both scripts, `php -l`.
+  - In headless Chromium, the helper on a mock TeenMegaWorld scene with a mock bridge: it read the title, site, performer and two sizes; + Add put the details on the log; ⬇ asked for 720p as `anal_angels-holly_brougham-lets_get_rock-720p`; a finished status marked the row downloaded.
+  - The Swift was compiled by running the Remote IPA build on the branch (see the PR). It hasn't been run on a phone.
+
 ### picker 15.156 / native 15.224 — test: DEL and MP4 replace jog circles
 <!-- 2026-12-08T20:30Z -->
 - **Asked:** make deleting quicker. In FLS and MPFS, swap the − jog circle for a delete button and the + jog circle for convert to MP4. Convert should start at 100% quality with the source deleted. After a delete, no alert to dismiss, just a small done toast like the bookmark one.

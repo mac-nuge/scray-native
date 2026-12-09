@@ -4,6 +4,19 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### native 15.228 · browse 15.453 — test: download log destinations for the phone
+<!-- 2026-12-09T12:21Z -->
+- **Asked:** the ⬇ destination dialog wasn't adapted for the phone. It still offered Chrome's Downloads folder, a folder inside it, Save as and ⬇ Here, then ⬆, none of which apply there.
+- **Fix (`download-log.php`):** with the phone helper standing in for the extension, the dialog has two choices.
+  - **📱 This phone:** into the in-app browser's download folder, named in the dialog, under the log's names. You upload it to the Storage Box yourself (⋯ › Upload). If no folder is chosen yet, it says to pick one with ⋯ › Save Downloads To.
+  - **☁ Hetzner (server):** as on the computer, 1passforallsites only.
+  - The phone's choice is kept apart from the computer's (`dlg_dest_phone`), so neither changes the other. The **⬇ to:** button reads *📱 this phone* or *☁ Hetzner (server)*.
+- **Fix (native web layer, `members-logbridge.js`):** the stand-in's `hello` now passes on the download folder's name for the dialog. This needs Reload now only, no IPA.
+- **Tested:** `php -l`, `node --check`, and the real page in headless Chromium at phone width with a mock app bridge:
+  - the dialog showed the two choices, with the folder name;
+  - choosing 📱 stored `{mode:'phone'}` and left the computer's saved *Save as* choice alone;
+  - the downloads went to the download folder as before.
+
 ### native 15.227 · browse 15.452 — test: download log on the phone without the extension
 <!-- 2026-12-09T11:20Z -->
 - **Asked:** download-log.php on the phone said *Downloading from here needs the Scray download log extension, in Chrome on the computer*. Do everything the extension does on the phone too, apart from uploading to Hetzner, which is done by hand.

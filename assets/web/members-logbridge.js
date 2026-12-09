@@ -171,7 +171,7 @@
   // ---- the page's requests ----
   var run = function (cmd, a) {
     switch (cmd) {
-      case 'hello': return Promise.resolve({ version: VERSION, phone: true });
+      case 'hello': return br('hello').then(function (h) { return { version: VERSION, phone: true, folder: (h && h.folder) || '' }; });   // folder: native 15.228
       case 'pull': return Promise.resolve(EV.slice());
       case 'ack': { var gone = {}; (a.ids || []).forEach(function (i) { gone[i] = 1; }); EV = EV.filter(function (e) { return !gone[e.eid]; }); return Promise.resolve(true); }
       case 'known': case 'libIndex': case 'fgtPerf': return Promise.resolve(true);

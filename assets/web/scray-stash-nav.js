@@ -975,6 +975,7 @@ mark.ssn-hl.ssn-hl-s { background: #ffb3d6; }
         if (entry.type === 'performer' && res.performer) {
           entry.id = res.performer.id;
           entry.name = res.performer.name || entry.name;
+          if (!entry.members) loadMembers(entry, res.performer);   // native 15.233
         }
         if (!entry.sort) entry.sort = (entry.type === 'search' && res.scored) ? searchSort() : 'order';
         // The hunt carries studio / performer names added to the words on to
@@ -1447,7 +1448,7 @@ mark.ssn-hl.ssn-hl-s { background: #ffb3d6; }
                       fact('Career', p.career) +
                       fact('Scenes on StashDB', p.scene_count != null ? String(p.scene_count) : '');
         prof =
-          '<div class="ssn-btnrow ssn-topbar">' + libBtn(e) + extLinks(p.name, []) + unblurBtn() + '</div>' +
+          '<div class="ssn-btnrow ssn-topbar">' + libBtn(e) + membersLinks(e) + extLinks(p.name, []) + unblurBtn() + '</div>' +
           '<div class="ssn-prof">' +
             (p.image
               ? '<div class="ssn-cover ssn-pimg' + (revealAll ? ' shown' : '') + '" data-cover><img src="' + esc(p.image) + '" alt="" loading="lazy">' +
@@ -2354,6 +2355,24 @@ mark.ssn-hl.ssn-hl-s { background: #ffb3d6; }
     const libBtn = (e) => '<button type="button" class="ssn-libf' + (e.libOnly ? ' on' : e.libNot ? ' on not' : '') + '" data-libonly ' +
       'title="Tap: only the scenes you have. Tap again: only the scenes you do not have. Again: all scenes">' +
       (e.libOnly ? '&#10003; In library' : e.libNot ? '&#10007; Not in library' : '&#128218; In library') + '</button>';
+    // ---- her profile on the members sites (native 15.233, browse 15.472) ----
+    // The download log keeps each scene's performers with their profile pages on 1passforallsites and TeenMegaWorld
+    // (as download-log.php links them); members_profiles looks her up there by her name and aliases. Asked once per
+    // performer view, after its first load; the links join the top bar when the answer comes.
+    function loadMembers(entry, p) {
+      entry.members = [];
+      const names = [p.name].concat(p.aliases || []).filter(Boolean);
+      if (!names.length) return;
+      api('members_profiles', { method: 'POST', body: { names } }).then(r => {
+        entry.members = (r && r.profiles) || [];
+        if (entry.members.length && top() === entry) paint(false, true);
+      }).catch(err => console.warn('[stash nav] members profiles:', err && err.message));
+    }
+    function membersLinks(e) {
+      return (e.members || []).map(m => '<button type="button" class="ssn-ext ssn-extsm ssn-members" title="' +
+        esc((m.name || '') + ' on ' + (m.site === 'tmw' ? 'TeenMegaWorld' : '1passforallsites') + ' (members area)') + '" data-ext="' + esc(m.url) + '">' +
+        (m.site === 'tmw' ? 'TeenMegaWorld' : '1passforallsites') + ' &#8599;</button>').join('');
+    }
     function extLinks(name, urls) {
       if (!name) return '';
       const hasIndexxx = (urls || []).some(u => /indexxx\./i.test(u.url || ''));

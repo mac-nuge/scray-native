@@ -4,6 +4,18 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### picker 15.159 · native 15.233 · browse 15.472 — test: members site profile link on performers
+<!-- 2026-12-10T18:23Z -->
+- **Asked:** in Picker and Native, clicking a performer from a TeenMegaWorld or 1passforallsites video should give a link to her profile on that site, as download-log.php has.
+- **Now:**
+  - **Her profile view** (the Stash navigator's performer view, opened from her name on any card or chip) has **TeenMegaWorld ↗** and/or **1passforallsites ↗** in its top bar, before Indexxx and the tube links, when the download log knows her profile there. They open the way the other links do (in Native, the in-app browser).
+  - **Where the links come from:** the download log. Each scene the Scray download log extension reads keeps its performers with their profile pages (`perf_links_json`, extension 1.12 / 1.18), which is what download-log.php links names to.
+  - **New `members_profiles` action** (browse `api.php`): `{ names }` → the profile pages kept for any of those names, by site. It's read-only, so the device key (Native) may use it.
+  - **Matching by name:** the view asks with her StashDB name and all her aliases, so a members-site name that differs from StashDB's (*Angel C* for *Foxy Di*) is found too.
+  - **One lookup per view:** it's asked once, after the profile first loads; the buttons join the bar when the answer comes. A performer the log has never seen shows no members link.
+- **Checked:** `php -l`, `node --check`. The site patterns: a TeenMegaWorld `/models/….html` and a 1passforallsites `/girls/N` page (with or without a trailing slash) are taken, anything else isn't. jsdom, Picker's and Native's navigator each opened on a performer with the API stubbed: one `members_profiles` call with her name and aliases, *TeenMegaWorld ↗* and *1passforallsites ↗* in the top bar, and a tap opens her TeenMegaWorld page.
+- **Files:** native `assets/web/scray-stash-nav.js`, `assets/web/VERSION`. (Joint with the other two repos.)
+
 ### native 15.232 · browse 15.456 — test: StashDB check on phone add and by site
 <!-- 2026-12-09T13:45Z -->
 - **Asked:**

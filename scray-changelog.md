@@ -4,6 +4,16 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### picker 15.161 · native 15.234 — test: members profile link in performer menu
+<!-- 2026-12-10T18:30Z -->
+- **Reported:** the members-site profile link (15.159 / 15.233) wasn't in the menu a performer's name opens (*Filter as a tag · Add to search · Search in Stash nav · Cancel*); it was only one step on, in her profile in the Stash navigator. **Asked:** put it in that menu.
+- **Now:** that menu (`performerChoice`, for a performer, not a studio) gets **TeenMegaWorld profile ↗** and/or **1passforallsites profile ↗** under *Search in Stash nav*.
+  - It uses the same `members_profiles` lookup (browse 15.472) by the name tapped; the buttons join the menu when the answer comes, and a name the download log doesn't know adds none.
+  - A link opens in Native's in-app browser (a new tab there, or through the bridge), else a new browser tab, as the Stash modal's links do.
+  - The links in her Stash navigator profile stay.
+- **Checked:** `node --check`. jsdom, Picker's and Native's `scrayPerformerChoice` with the API stubbed: *kecy hill* (as the tag gives it, lower case) asks once and shows *TeenMegaWorld profile ↗* before Cancel, which opens her page; a studio's menu has no such button.
+- **Files:** native `assets/web/scray-stash-nav.js`, `assets/web/VERSION`. (Joint with the other app.)
+
 ### picker 15.159 · native 15.233 · browse 15.472 — test: members site profile link on performers
 <!-- 2026-12-10T18:23Z -->
 - **Asked:** in Picker and Native, clicking a performer from a TeenMegaWorld or 1passforallsites video should give a link to her profile on that site, as download-log.php has.

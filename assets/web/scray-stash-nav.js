@@ -3074,6 +3074,7 @@ body.fullscreen-active #ssnPvBar { display: none; }
             (on ? '&#10005; Remove from filter' : '&#8853; Filter as a tag') + '</button>' +
           '<button type="button" class="modal-btn modal-btn-secondary" data-c="search">&#43; Add to search</button>' +
           '<button type="button" class="modal-btn modal-btn-secondary" data-c="nav">&#128269; Search in Stash nav</button>' +
+          (kind === 'performer' ? '<div data-members style="display:contents;"></div>' : '') +   // native 15.234: her members-site profiles
           '<button type="button" class="modal-btn modal-btn-cancel" data-c="">Cancel</button>' +
         '</div>' +
       '</div>';
@@ -3094,9 +3095,31 @@ body.fullscreen-active #ssnPvBar { display: none; }
         if (typeof window.showStashModal === 'function') {
           window.showStashModal(video, kind === 'studio' ? { studio: name } : { performer: name });
         }
+      } else if (b.dataset.c === 'members' && b.dataset.url) {
+        openOutside(b.dataset.url);
       }
     });
     document.body.appendChild(modal);
+    // native 15.234 (browse 15.472): her profile on 1passforallsites / TeenMegaWorld, as download-log.php links her name -
+    // looked up by this name in the download log (members_profiles); the buttons join the menu when the answer comes.
+    const box = modal.querySelector('[data-members]');
+    if (box) {
+      api('members_profiles', { method: 'POST', body: { names: [name] } }).then(r => {
+        if (!modal.isConnected) return;
+        box.innerHTML = ((r && r.profiles) || []).map(m =>
+          '<button type="button" class="modal-btn modal-btn-secondary" data-c="members" data-url="' + esc(m.url) + '">' +
+            (m.site === 'tmw' ? 'TeenMegaWorld' : '1passforallsites') + ' profile &#8599;</button>').join('');
+      }).catch(err => console.warn('[performer choice] members profiles:', err && err.message));
+    }
+  }
+  /** A link out of the app: Native's in-app browser (a new tab there, or through the bridge), else a new browser tab. */
+  function openOutside(url) {
+    if (window.SCRAY_IN_APP_BROWSER) { window.location.href = 'scraynative://newtab?url=' + encodeURIComponent(url); return; }
+    if (window.ScrayBridge && window.ScrayBridge.openBrowser) {
+      window.ScrayBridge.openBrowser(url).catch(err => console.error('[performer choice] openBrowser failed:', err));
+      return;
+    }
+    window.open(url, '_blank');
   }
 
   /**

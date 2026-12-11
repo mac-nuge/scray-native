@@ -4,6 +4,20 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### browse 15.485 · picker 15.168 · native 15.235 — test: saved history states
+<!-- 2026-12-11T12:30Z -->
+- **Asked:** a way to save a history state (filters chosen) to the server, a *Saved* tab in the history panel, and the *Both* tab gone.
+- **Now:**
+  - The history panel's tabs are **Videos · States · Saved**. Both is gone; a panel left on it opens on Videos.
+  - In States, each state has **☆**: tap it to save it to the server, where it turns ★; tap ★ to take it off.
+  - **Saved** lists the saved states, newest first, on every player (Picker and every Native). Each shows when it was saved, with **☁ Save what's set now** at the top for the filters, search and sort set at the moment, without playing first.
+  - Tap a saved state to put it back, as a state's tap does. **×**, tapped twice (*Delete?*), takes it off the server.
+- **How:** api.php's `saved_states_get` / `saved_states_apply` (save / remove), in a `saved_states` table, kept to 300. The same filters (sig) saved again move to the top rather than doubling. Only what makes a state is kept (filters, search, sort - not its plays). The list is also kept on the device, so the stars and the tab show at once and offline. It's fetched again when States or Saved shows (at most every 15 s). Not privileged: Native only holds the device key.
+- **Checked:** `php -l`, `node --check`.
+  - The two actions on an in-memory database: save two; save the first again, moved to the top, still two; remove; malformed ones skipped, stray fields dropped, the sort kept.
+  - Picker headless, with the server mocked: the tabs came up Videos · States · Saved, with a panel left on Both opening on Videos. ☆ sent the state alone and turned ★; Saved listed it; × asked *Delete?*, then took it off; a saved state tapped put its tag and search back and shut the panel.
+- **Files:** browse `api.php`, `VERSION.txt`; picker `history.js`, `VERSION`; native `assets/web/history.js`, `assets/web/VERSION`.
+
 ### picker 15.161 · native 15.234 — test: members profile link in performer menu
 <!-- 2026-12-10T18:30Z -->
 - **Reported:** the members-site profile link (15.159 / 15.233) wasn't in the menu a performer's name opens (*Filter as a tag · Add to search · Search in Stash nav · Cancel*); it was only one step on, in her profile in the Stash navigator. **Asked:** put it in that menu.

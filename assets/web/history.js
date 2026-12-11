@@ -364,17 +364,17 @@ const HISTORY_VIEW_KEY = "scray_history_view_v1";
 const HISTORY_STATES_MAX = 20;                                // ⚙️ kept
 const HISTORY_STATE_CONTEXTS = new Set(["main", "random"]);   // ⚙️ plays that commit one
 const HISTORY_VIEWS = [                                       // ⚙️ the toggle, in order
-    { id: "both",   label: "Both"   },
     { id: "videos", label: "Videos" },
     { id: "states", label: "States" },
+    { id: "saved",  label: "Saved"  },   // native 15.235: states saved to the server; Both is gone
 ];
 
 let historyStates = (historyReadLs(HISTORY_STATES_KEY, []) || []).filter(s => s && s.sig && s.inc);
 let historyStateHids = historyReadLs(HISTORY_STATE_HIDS_KEY, {}) || {};
 if (typeof historyStateHids !== "object" || Array.isArray(historyStateHids)) historyStateHids = {};
 let historyView = (() => {
-    try { const v = localStorage.getItem(HISTORY_VIEW_KEY); return HISTORY_VIEWS.some(o => o.id === v) ? v : "both"; }
-    catch (e) { return "both"; }
+    try { const v = localStorage.getItem(HISTORY_VIEW_KEY); return HISTORY_VIEWS.some(o => o.id === v) ? v : "videos"; }
+    catch (e) { return "videos"; }
 })();
 
 // 15.109 / 15.130 saved states without noting their plays. Each state's time
@@ -575,6 +575,86 @@ else if (typeof filterDisplayedByFilename === "function") filterDisplayedByFilen
 if (typeof window.syncFullscreenFilterPill === "function") window.syncFullscreenFilterPill();
 }
 
+/* ---------- Saved: states kept on the server, for every player (native 15.235, api saved_states_*) ----------
+   ☆ on a state in States saves it (★ once saved - tap again to take it off); the Saved tab lists them, newest first,
+   with ☁ Save what's set now at the top. Tap one to put it back, as a state; × (tap twice) takes it off the server.
+   The list is kept here too, so the stars and the tab show at once and offline; it's fetched again when either tab shows. */
+const HISTORY_SAVED_KEY = "scray_history_saved_v1";
+const HISTORY_SAVED_PULL_MS = 15000;   // ⚙️ at most this often, on showing States / Saved
+let historySaved = (historyReadLs(HISTORY_SAVED_KEY, []) || []).filter(x => x && x.id && x.state && x.state.sig && x.state.inc);
+let historySavedAt = 0, historySavedBusy = false, historySavedErr = "";
+
+function historyToast(msg) {
+const ok = window.showScoreConfirmation || (typeof showScoreConfirmation === "function" ? showScoreConfirmation : null);
+if (ok) ok(msg);
+}
+function setHistorySaved(list) {
+historySaved = (Array.isArray(list) ? list : []).filter(x => x && x.id && x.state && x.state.sig && x.state.inc);
+try { localStorage.setItem(HISTORY_SAVED_KEY, JSON.stringify(historySaved)); } catch (e) {}
+}
+function historySavedBySig(sig) { return historySaved.find(x => x.state.sig === sig) || null; }
+async function pullHistorySaved(force) {
+if (typeof window.scrayApiCall !== "function" || historySavedBusy) return;
+if (!force && Date.now() - historySavedAt < HISTORY_SAVED_PULL_MS) return;
+historySavedBusy = true; historySavedAt = Date.now();
+try { const r = await window.scrayApiCall("saved_states_get"); setHistorySaved(r.states); historySavedErr = ""; }
+catch (err) { historySavedErr = err.message || String(err); console.warn("[history] saved states:", historySavedErr); }
+historySavedBusy = false;
+if (historyPanelIsOpen() && (historyView === "saved" || historyView === "states")) renderHistory();
+}
+async function applyHistorySaved(ops, okMsg) {
+if (typeof window.scrayApiCall !== "function") { historyToast("⚠ Can't reach the server"); return false; }
+try {
+    const r = await window.scrayApiCall("saved_states_apply", { method: "POST", body: { ops, device: historyDevice(), app: historyApp() } });
+    setHistorySaved(r.states); historySavedAt = Date.now(); historySavedErr = "";
+    if (okMsg) historyToast(okMsg);
+    renderHistory();
+    return true;
+} catch (err) {
+    historyToast("⚠ Not saved: " + (err.message || err));
+    return false;
+}
+}
+/** Save a state to the server - only what makes it a state, not its plays here. */
+function saveHistoryStateToServer(st) {
+if (!st || !st.sig) return Promise.resolve(false);
+const keep = {};
+["sig", "inc", "parents", "kw", "kwAll", "intersect", "q", "sort"].forEach(k => { if (st[k] !== undefined) keep[k] = st[k]; });
+return applyHistorySaved([{ op: "save", state: keep }], "☁ State saved");
+}
+function unsaveHistoryState(sig) {
+const had = historySavedBySig(sig);
+return had ? applyHistorySaved([{ op: "remove", id: had.id }], "Removed from Saved") : Promise.resolve(false);
+}
+
+/** The Saved view: ☁ Save what's set now, then each saved state, newest first. */
+function buildHistorySavedList() {
+pullHistorySaved(false);
+const wrap = document.createElement("div");
+wrap.className = "history-states history-saved";
+const top = document.createElement("button");
+top.type = "button";
+top.className = "history-saved-now";
+const cur = captureHistoryState();
+const curSaved = cur && historySavedBySig(cur.sig);
+top.textContent = curSaved ? "★ What's set now is saved" : "☁ Save what's set now";
+top.disabled = !cur || !!curSaved;
+top.title = cur ? "Save the filters, search and sort set now, for every player" : "Set a filter or search first";
+top.addEventListener("click", (e) => { e.stopPropagation(); const st = captureHistoryState(); if (st) saveHistoryStateToServer(st); else historyToast("Nothing set to save"); });
+wrap.appendChild(top);
+if (!historySaved.length) {
+    const none = document.createElement("div");
+    none.className = "history-states-empty";
+    none.textContent = historySavedBusy && !historySavedAt ? "Loading…" : historySavedErr ? "Couldn't load the saved states: " + historySavedErr
+        : "Nothing saved yet - ☆ a state in States, or save what's set now.";
+    wrap.appendChild(none);
+    return wrap;
+}
+const curSig = cur ? cur.sig : "";
+historySaved.forEach(x => wrap.appendChild(buildHistoryStateRow({ ...x.state, id: x.id, at: x.at }, { curSig, cloud: true })));
+return wrap;
+}
+
 function forgetHistoryState(id) {
 historyStates = historyStates.filter(s => s.id !== id);
 saveHistoryStates();
@@ -599,7 +679,7 @@ return `${Math.floor(s / 86400)}d`;
  * One state's row. `woven`: it's heading a run of plays in Both, where the
  * plays below already say when - so no count or time on it.
  */
-function buildHistoryStateRow(st, { woven = false, curSig = "" } = {}) {
+function buildHistoryStateRow(st, { woven = false, curSig = "", cloud = false } = {}) {
 const row = document.createElement("div");
 row.className = "history-state" + (woven ? " is-woven" : "") + (st.sig === curSig ? " is-active" : "");
 row.dataset.sig = st.sig;
@@ -627,7 +707,7 @@ if (Array.isArray(st.sort)) {
 if (!woven) {
     const meta = document.createElement("span");
     meta.className = "history-state-meta";
-    meta.textContent = `${st.plays || 1}▶ · ${historyAgo(st.at)}`;
+    meta.textContent = cloud ? `☁ ${historyAgo(st.at)}` : `${st.plays || 1}▶ · ${historyAgo(st.at)}`;
     go.appendChild(meta);
 }
 go.addEventListener("click", (e) => {
@@ -639,12 +719,34 @@ go.addEventListener("click", (e) => {
 });
 row.appendChild(go);
 
+// ☆ / ★ (native 15.235): save to the server, or take it off
+if (!cloud && !woven) {
+    const saved = !!historySavedBySig(st.sig);
+    const star = document.createElement("button");
+    star.type = "button";
+    star.className = "history-state-star" + (saved ? " is-saved" : "");
+    star.title = saved ? "Saved (on every player) - tap to take it off" : "Save this state - it shows in Saved, on every player";
+    star.textContent = saved ? "★" : "☆";
+    star.addEventListener("click", (e) => { e.stopPropagation(); star.disabled = true; (saved ? unsaveHistoryState(st.sig) : saveHistoryStateToServer(st)).finally(() => { star.disabled = false; }); });
+    row.appendChild(star);
+}
+
 const x = document.createElement("button");
 x.type = "button";
 x.className = "history-state-x";
-x.title = "Forget this state";
+x.title = cloud ? "Take this off Saved (tap twice)" : "Forget this state";
 x.textContent = "×";
-x.addEventListener("click", (e) => { e.stopPropagation(); forgetHistoryState(st.id); });
+x.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (!cloud) { forgetHistoryState(st.id); return; }
+    if (!x.classList.contains("is-armed")) {   // a second tap within 3 s takes it off - it's every player's
+        x.classList.add("is-armed"); x.textContent = "Delete?";
+        setTimeout(() => { x.classList.remove("is-armed"); x.textContent = "×"; }, 3000);
+        return;
+    }
+    x.disabled = true;
+    applyHistorySaved([{ op: "remove", id: st.id }], "Removed from Saved");
+});
 row.appendChild(x);
 return row;
 }
@@ -661,6 +763,7 @@ if (!historyStates.length) {
     return wrap;
 }
 const curSig = historyCurrentSig();
+pullHistorySaved(false);   // the stars (native 15.235)
 historyStates.forEach(st => wrap.appendChild(buildHistoryStateRow(st, { curSig })));
 return wrap;
 }
@@ -778,6 +881,11 @@ css.textContent = `
 #historyList .history-state-meta { margin-left: auto; padding-left: 6px; font-size: 0.7rem; color: #888; white-space: nowrap; }
 #historyList .history-state-x { margin: 0; width: 34px; flex: 0 0 34px; padding: 0; border: 0; border-left: 1px solid #eee; background: #fafafa; color: #999; font-size: 1.05rem; cursor: pointer; }
 #historyList .history-state.is-woven .history-state-x { background: transparent; border-left-color: #d5dae1; }
+#historyList .history-state-star { margin: 0; width: 34px; flex: 0 0 34px; padding: 0; border: 0; border-left: 1px solid #eee; background: #fafafa; color: #999; font-size: 1.05rem; cursor: pointer; }
+#historyList .history-state-star.is-saved { color: #e0a800; }
+#historyList .history-state-x.is-armed { width: auto; flex: 0 0 auto; padding: 0 8px; background: #dc3545; color: #fff; font-size: 0.75rem; }
+#historyList .history-saved-now { display: block; width: 100%; margin: 0 0 6px; padding: 8px; border: 1px dashed #888; border-radius: 6px; background: #f4f6f8; color: #222; font-size: 0.8rem; cursor: pointer; }
+#historyList .history-saved-now:disabled { opacity: 0.55; cursor: default; }
 `;
 document.head.appendChild(css);
 }
@@ -790,6 +898,10 @@ forget: forgetHistoryState,
 clear: clearHistoryStates,
 view: () => historyView,
 setView: setHistoryView,
+saved: () => historySaved.slice(),              // native 15.235
+save: saveHistoryStateToServer,
+unsave: unsaveHistoryState,
+pullSaved: () => pullHistorySaved(true),
 };
 
 function updateHistoryCount() {
@@ -838,6 +950,12 @@ historyList.innerHTML = '';
 // States only (15.110 / 15.131): each state once, no plays.
 if (historyView === "states") {
     historyList.appendChild(buildHistoryStatesList());
+    updateHistoryCount();
+    return;
+}
+// Saved (native 15.235): states kept on the server
+if (historyView === "saved") {
+    historyList.appendChild(buildHistorySavedList());
     updateHistoryCount();
     return;
 }

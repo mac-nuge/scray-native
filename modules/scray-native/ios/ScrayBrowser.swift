@@ -1742,6 +1742,13 @@ final class ScrayBrowserViewController: UIViewController,
                              already ? "bookmark.slash" : "bookmark",
                              attributes: already ? .destructive : []) { $0.toggleFavourite(url: url) })
         }
+        // native 15.236: the page's address to the clipboard.
+        if let url = currentTab?.displayURL, (url.scheme ?? "").hasPrefix("http") {
+            page.append(item("Copy URL", "doc.on.doc") { me in
+                UIPasteboard.general.url = url
+                me.flash("URL copied")
+            })
+        }
         page.append(item("Open in Safari", "safari") { $0.safariTapped() })
 
         var browser: [UIMenuElement] = []

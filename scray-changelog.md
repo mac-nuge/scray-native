@@ -4,6 +4,13 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### native 15.236 — test: copy URL in browser menu
+<!-- 2026-12-17T09:50Z -->
+- **Asked:** a Copy URL button in the in-app browser's ⋯ menu.
+- **Now:** ⋯ has **Copy URL** in the page group, after Add to / Remove from Favourites and before Open in Safari. It puts the current tab's address on the clipboard and flashes *URL copied*. Like Favourites, it only shows for a real web page (http/https).
+- **Checked:** not built here. It is a Swift change, so it needs an IPA build; Reload now won't bring it in.
+- **Files:** native `modules/scray-native/ios/ScrayBrowser.swift`, `assets/web/VERSION`.
+
 ### browse 15.485 · picker 15.168 · native 15.235 — test: saved history states
 <!-- 2026-12-11T12:30Z -->
 - **Asked:** a way to save a history state (filters chosen) to the server, a *Saved* tab in the history panel, and the *Both* tab gone.

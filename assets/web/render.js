@@ -1808,7 +1808,36 @@ window.scrayDownloadMany = async function (videos) {
   const list = (videos || []).filter(v => v && !scrayListIsYetToUpload(v));
   if (!list.length) { say('⚠️ Nothing here to download', '#c0392b'); return; }
   const bytes = list.reduce((n, v) => n + (Number(v.sizeBytes) || 0), 0);
-  if (!confirm(`Download ${list.length} file${list.length === 1 ? '' : 's'}${bytes ? ` (${formatFileSize(bytes)})` : ''}?`)) return;
+  // native 15.240: the confirm carries the at-once stepper, so the limit is chosen before anything starts.
+  const lim = window.scrayDlLimit;
+  const ok = await new Promise(resolve => {
+    document.getElementById('dlConfirm')?.remove();
+    const m = document.createElement('div');
+    m.className = 'basket-json-modal';
+    m.id = 'dlConfirm';
+    m.style.cssText = 'transform:none;z-index:2147483647;padding:20px 20px 120px;';
+    const stepper = lim ? '<div style="display:flex;align-items:center;justify-content:center;gap:14px;margin:14px 0;">' +
+        '<button type="button" class="modal-btn modal-btn-secondary" data-step="-1" style="flex:0 0 auto;margin:0;min-width:44px;">&minus;</button>' +
+        '<span id="dlConfirmN" style="min-width:90px;text-align:center;"></span>' +
+        '<button type="button" class="modal-btn modal-btn-secondary" data-step="1" style="flex:0 0 auto;margin:0;min-width:44px;">+</button></div>' : '';
+    m.innerHTML = '<div class="basket-json-modal-content" style="transform:none;max-width:360px;">' +
+        '<h3>Download ' + list.length + ' file' + (list.length === 1 ? '' : 's') + '</h3>' +
+        (bytes ? '<div style="opacity:.8;">' + formatFileSize(bytes) + '</div>' : '') + stepper +
+        '<div style="display:flex;gap:8px;">' +
+        '<button type="button" class="modal-btn modal-btn-primary" data-go="1" style="flex:1;margin:0;">Download</button>' +
+        '<button type="button" class="modal-btn modal-btn-secondary" data-go="" style="flex:1;margin:0;">Cancel</button></div></div>';
+    const paint = () => { const n = m.querySelector('#dlConfirmN'); if (n && lim) n.textContent = lim.get() + ' at once'; };
+    m.addEventListener('click', e => {
+      const st = e.target?.closest?.('[data-step]');
+      if (st) { lim.set(lim.get() + Number(st.dataset.step)); paint(); return; }
+      const go = e.target?.closest?.('[data-go]');
+      if (go) { m.remove(); resolve(!!go.dataset.go); return; }
+      if (e.target === m) { m.remove(); resolve(false); }
+    });
+    document.body.appendChild(m);
+    paint();
+  });
+  if (!ok) return;
   let started = 0, failed = 0;
   for (const video of list) {
     try {

@@ -904,6 +904,8 @@
     return true;
   }
   window.scrayHetznerDownload = hetznerDownload;
+  // native 15.240: the limit, readable and settable before a batch starts (the download confirm).
+  window.scrayDlLimit = { get: dlMax, set: setDlMax, min: DL_MAX_MIN, max: DL_MAX_MAX };
 
   // ---- delete / rename / move on a streamed row (native 15.11) ---------------
   const api = (action, body) => window.scrayApiCall(action, { method: "POST", body: body || {} });

@@ -4930,6 +4930,41 @@ searchBox.addEventListener("keydown", (e) => {
   window.syncUncataloguedToggleLabel = function () {
       const b = document.getElementById("uncataloguedToggleBtn");
       if (!b) return;
+      const on = b.dataset.active === "1";
+      b.textContent = "Uncat"; // picker 15.7 / native 15.5: one label, the blue says it is on
+      b.style.background = on ? "#007bff" : "#555";
+  };
+
+  const uncataloguedToggleBtn = document.getElementById("uncataloguedToggleBtn");
+  if (uncataloguedToggleBtn) {
+      uncataloguedToggleBtn.addEventListener("click", () => {
+          uncataloguedToggleBtn.dataset.active = uncataloguedToggleBtn.dataset.active === "1" ? "0" : "1";
+          window.syncUncataloguedToggleLabel();
+          window.skipSearchScroll = true;
+          filterDisplayedByFilename();
+      });
+      window.syncUncataloguedToggleLabel();
+  }
+
+  // ✅ Offline filter (native 15.11, as Picker's). Orange when on, with the
+  // count of files on this phone in the label.
+  // native 15.13: the count read window.allVideos, which only Picker sets, so
+  // it was always 0. It now counts the whole library - every phone file in
+  // every folder, not just Offline/ - whatever else is filtered. The count is
+  // kept in scrayOfflineCount: getFilteredVideos refreshes it from the list it
+  // has already read, and a call here with none yet reads the library itself.
+  window.scrayCountOffline = function (all) {
+      if (!Array.isArray(all) || typeof window.scrayIsOffline !== "function") return null;
+      const n = all.filter(window.scrayIsOffline).length;
+      const changed = n !== window.scrayOfflineCount;
+      window.scrayOfflineCount = n;
+      if (changed) window.syncOfflineOnlyToggleLabel({ fromCount: true });
+      return n;
+  };
+
+  window.syncOfflineOnlyToggleLabel = function (opts) {
+      const b = document.getElementById("offlineOnlyToggleBtn");
+      if (!b) return;
       const state = b.dataset.state || "any";
       const n = window.scrayOfflineCount;
       // native 15.14: "Offline" when all; when only-on-phone, a download symbol

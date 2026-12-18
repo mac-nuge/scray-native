@@ -4,6 +4,14 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### native 15.239 — test: fix toggles broken by 15.238
+<!-- 2026-12-18T14:50Z -->
+- **Reported:** every toggle stopped working on 15.238.
+- **Cause:** my 15.238 edit to randomiser.js matched the wrong place. The Uncat toggle's label function has the same line the Offline one starts with, so the edit replaced from there and took out the Uncat label and click handler, the offline count (`scrayCountOffline`) and the start of the Offline label function. The script still parsed, so `node --check` didn't catch it, but the page's toggle setup broke.
+- **Now:** randomiser.js is 15.237's again with only the Offline change put back, in the right function: the three-state cycle (Offline → ⬇ n → Not offline), its filter and the resets. The Uncat toggle and the count are back.
+- **Checked:** `node --check`; the diff against 15.237 is the Offline change alone (19 lines added, 13 removed); `syncUncataloguedToggleLabel`, `scrayCountOffline` and `syncOfflineOnlyToggleLabel` each defined once. Not run on a device yet.
+- **Files:** native `assets/web/randomiser.js`, `assets/web/VERSION`, `scray-changelog.md`.
+
 ### native 15.238 — test: offline toggle adds not offline
 <!-- 2026-12-18T13:56Z -->
 - **Asked:** the Offline button's cycle had only *all* and *offline*; add *not offline*.

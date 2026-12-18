@@ -500,7 +500,23 @@
   // Starts folded to its pill (native 15.15) - tap it to open.
   const dl = { items: [], minimized: true, showList: false };
   let dlTimer = null;
-  const DL_ACTIVE = new Set(["starting", "downloading", "adding"]);
+  // native 15.237: how many files come down at once. The rest wait as "queued"
+  // and start as others finish. Set from the panel's - / + and kept on this phone.
+  // ⚙️ the default, and the range the stepper allows.
+  const DL_MAX_KEY = "scrayDlMax";
+  const DL_MAX_DEFAULT = 3, DL_MAX_MIN = 1, DL_MAX_MAX = 8;
+  function dlMax() {
+    let n = 0;
+    try { n = +localStorage.getItem(DL_MAX_KEY) || 0; } catch { /* no storage */ }
+    return n >= DL_MAX_MIN && n <= DL_MAX_MAX ? n : DL_MAX_DEFAULT;
+  }
+  function setDlMax(n) {
+    n = Math.min(DL_MAX_MAX, Math.max(DL_MAX_MIN, n));
+    try { localStorage.setItem(DL_MAX_KEY, String(n)); } catch { /* no storage */ }
+  }
+  const DL_ACTIVE = new Set(["starting", "downloading", "adding", "queued"]);
+  // The ones holding a connection: they count against the limit.
+  const DL_RUNNING = new Set(["starting", "downloading"]);
 
   const esc = s => String(s ?? "").replace(/[&<>"']/g, m =>
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
@@ -597,7 +613,8 @@
       const one = (c) => {
         const p = pct(c.received, c.total);
         const eta = c.bps > 0 && c.total ? fmtEta((c.total - c.received) / c.bps) : "";
-        const status = c.state === "starting" ? "asking for the file…"
+        const status = c.state === "queued" ? "waiting for a free slot…"
+          : c.state === "starting" ? "asking for the file…"
           : c.state === "adding" ? "adding to the library…"
           : [c.total ? `${p}%` : "", c.total ? `${fmtBytes(c.received)} of ${fmtBytes(c.total)}` : fmtBytes(c.received),
              fmtSpeed(c.bps), eta && `${eta} left`].filter(Boolean).join(" · ");
@@ -623,7 +640,7 @@
     }
 
     const rows = items.map(i => {
-      const icon = { starting: "⬇", downloading: "⬇", adding: "⬇", done: "✓", failed: "✕", cancelled: "–" }[i.state];
+      const icon = { queued: "⏳", starting: "⬇", downloading: "⬇", adding: "⬇", done: "✓", failed: "✕", cancelled: "–" }[i.state];
       const cls = i.state === "downloading" || i.state === "starting" || i.state === "adding" ? "uploading" : i.state;
       const act = (i.state === "failed" || i.state === "cancelled")
         ? `<button class="up-link" data-act="retry" data-id="${esc(i.id)}">Retry</button>` : "";
@@ -637,6 +654,11 @@
       <div class="up-head">
         <b>SAVING OFFLINE</b>
         <span class="up-grow"></span>
+        <span class="up-max" title="How many files come down at once">
+          <button class="up-link" data-act="max-" ${dlMax() <= DL_MAX_MIN ? "disabled" : ""}>−</button>
+          <span>${dlMax()} at once</span>
+          <button class="up-link" data-act="max+" ${dlMax() >= DL_MAX_MAX ? "disabled" : ""}>+</button>
+        </span>
         ${!current && items.length ? `<button class="up-link" data-act="clear">Clear</button>` : ""}
         <button class="up-x" data-act="minimize" title="Minimise">▾</button>
       </div>
@@ -658,6 +680,8 @@
       case "retry":    retryDownload(id).catch(err => failItem(dlFind(id), err)); break;
       case "clear":    clearFinished(); break;
       case "list":     dl.showList = !dl.showList; renderPanel(); break;
+      case "max-":     setDlMax(dlMax() - 1); pump(); renderPanel(); break;
+      case "max+":     setDlMax(dlMax() + 1); pump(); renderPanel(); break;
     }
   }
 
@@ -672,12 +696,13 @@
 
   async function cancelDownload(id) {
     const it = dlFind(id);
-    if (!it || !(it.state === "starting" || it.state === "downloading")) return;
+    if (!it || !(it.state === "starting" || it.state === "downloading" || it.state === "queued")) return;
     it.state = "cancelled";
     it.bps = 0;
     renderPanel();
-    try { await window.ScrayBridge.offlineCancel(id); } catch { /* not running on the native side */ }
+    try { await window.ScrayBridge.offlineCancel(id); } catch { /* not running on the native side, or still queued */ }
     forgetJob(id);
+    pump();
   }
 
   function clearFinished() {
@@ -707,6 +732,7 @@
   async function pollDownloads() {
     const going = dl.items.filter(i => i.state === "downloading");
     if (!going.length) {
+      pump();
       if (!dl.items.some(i => DL_ACTIVE.has(i.state))) { clearInterval(dlTimer); dlTimer = null; }
       return;
     }
@@ -722,6 +748,7 @@
       it.bps = 0;
       if (st.state === "finished") {
         it.state = "adding";
+        pump();                  // the connection is free now: start the next queued file
         renderPanel();
         try {
           await addToLibrary(st.path);
@@ -747,11 +774,14 @@
   async function startOffline(vid, it) {
     const id = newDlId();
     const total = Number(vid.sizeBytes) || 0;
+    // native 15.237: at the limit, the file waits as "queued" until pump() starts it.
+    const waiting = dl.items.filter(i => DL_RUNNING.has(i.state)).length >= dlMax();
+    const state = waiting ? "queued" : "starting";
     if (it) {
       forgetJob(it.id);
-      Object.assign(it, { id, state: "starting", received: 0, total: total || it.total || 0, bps: 0, error: null });
+      Object.assign(it, { id, state, vid, received: 0, total: total || it.total || 0, bps: 0, error: null });
     } else {
-      it = { id, filename: vid.filename, rowId: vid.oneDriveId || null, state: "starting", received: 0, total, bps: 0, error: null };
+      it = { id, filename: vid.filename, rowId: vid.oneDriveId || null, state, vid, received: 0, total, bps: 0, error: null };
       dl.items.push(it);
     }
     // native 15.15: a new download starts with the panel folded to its pill.
@@ -759,8 +789,14 @@
     // stays as it is.
     if (!panel || panel.hidden) dl.minimized = true;
     showPanel(true);
+    if (waiting) { renderPanel(); ensureTimer(); return; }
+    await launch(it, vid);
+  }
+
+  /** Hand one file to the native downloader and keep the progress timer going. */
+  async function launch(it, vid) {
     try {
-      await window.ScrayBridge.offlineStart({ id, url: vid.downloadUrl, filename: vid.filename, folder: OFFLINE_FOLDER });
+      await window.ScrayBridge.offlineStart({ id: it.id, url: vid.downloadUrl, filename: vid.filename, folder: OFFLINE_FOLDER });
     } catch (err) {
       const m = String((err && err.message) || err);
       // An app built before 15.11: the in-app browser's download instead.
@@ -768,14 +804,39 @@
         dl.items = dl.items.filter(x => x !== it);
         if (!dl.items.length) showPanel(false); else renderPanel();
         browserDownload(vid);
+        pump();
         return;
       }
       failItem(it, m);
+      pump();
       return;
     }
     if (it.state === "starting") it.state = "downloading";
     renderPanel();
     ensureTimer();
+  }
+
+  /** Start queued files while there is room under the limit. */
+  function pump() {
+    let running = dl.items.filter(i => DL_RUNNING.has(i.state)).length;
+    for (const it of dl.items) {
+      if (running >= dlMax()) break;
+      if (it.state !== "queued") continue;
+      it.state = "starting";          // holds its place while it gets a fresh link
+      running++;
+      launchQueued(it);
+    }
+    renderPanel();
+  }
+
+  /** A queued file: a fresh link first, since the one it was queued with may have run out. */
+  async function launchQueued(it) {
+    let vid = null;
+    try { vid = await window.refreshVideoBeforeUse({ ...it.vid }); } catch (err) { /* reported below */ }
+    if (it.state !== "starting") return;          // cancelled while it waited
+    if (!vid || !vid.downloadUrl) { failItem(it, "couldn't get a fresh link for this file"); pump(); return; }
+    it.vid = vid;
+    await launch(it, vid);
   }
 
   /** Retry: a fresh signed link for the same row, then start it again. */

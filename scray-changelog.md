@@ -4,6 +4,17 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### native 15.237 — test: bulk download and download limit
+<!-- 2026-12-18T12:44Z -->
+- **Asked:** a Download option in the bulk action bar, and control over how many files download at once.
+- **Now:**
+  - The bulk bar has **⬇** before Move. It sends every selected file to the phone's Offline folder, the same way D does, after the usual confirm. The ticks stay.
+  - Downloads past the limit wait as **queued** (⏳) and start as others finish. Cancel works on a queued file too.
+  - The *Saving offline* panel has **− N at once +** to set the limit, from 1 to 8. It is kept on this phone and starts at 3.
+- **How:** scray-hetzner.js holds the queue (pump, launchQueued). A queued file gets a fresh link when its turn comes, since the one it was queued with may have run out. Swift is unchanged: each download is its own URLSession task, and the operation queue's count of 1 only serialises the callbacks, so the limit is set on the web side.
+- **Checked:** `node --check` on scray-hetzner.js and scray-bulk-select.js. Not run on a device yet.
+- **Files:** native `assets/web/scray-hetzner.js`, `assets/web/scray-bulk-select.js`, `assets/web/VERSION`, `scray-changelog.md`.
+
 ### native 15.236 — test: copy URL in browser menu
 <!-- 2026-12-17T09:50Z -->
 - **Asked:** a Copy URL button in the in-app browser's ⋯ menu.

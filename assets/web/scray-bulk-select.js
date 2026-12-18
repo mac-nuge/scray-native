@@ -124,6 +124,7 @@
       <button type="button" class="bulk-btn bulk-convert" data-bulk="convert" title="Convert to MP4 (files on the Hetzner box)">MP4</button>
       <button type="button" class="bulk-btn bulk-upload" data-bulk="upload" title="Upload the files that are only on this phone to the library">⬆︎</button>
       <button type="button" class="bulk-btn bulk-rename" data-bulk="rename" title="Rename: use the suggested names, with or without the parent, or type your own">\u270E</button>
+      <button type="button" class="bulk-btn bulk-download" data-bulk="download" title="Download the selected files to this phone">⬇</button>
       <button type="button" class="bulk-btn bulk-move" data-bulk="move" title="Move the selected files to one folder">Move</button>
       <button type="button" class="bulk-btn bulk-delete" data-bulk="delete" title="Delete" aria-label="Delete">${BIN_SVG}</button>
       <button type="button" class="bulk-btn bulk-clear" data-bulk="close" title="Turn bulk select off">✕</button>`;
@@ -171,7 +172,7 @@
       const everything = n > 0 && n >= listVideos().length;
       all.textContent = everything ? 'Select none' : 'Select all';
     }
-    bar.querySelectorAll('.bulk-basket, .bulk-refresh, .bulk-stash, .bulk-upload, .bulk-rename, .bulk-move, .bulk-delete')
+    bar.querySelectorAll('.bulk-basket, .bulk-refresh, .bulk-stash, .bulk-upload, .bulk-rename, .bulk-move, .bulk-download, .bulk-delete')
       .forEach(b => { b.disabled = n === 0 || (b.classList.contains('bulk-stash') && ohashBusy); });
     placeBar();
   }
@@ -477,6 +478,15 @@
     if (what === 'move') {
       if (typeof window.showMoveFileModal !== 'function') { alert('Move is not available here.'); return; }
       await window.showMoveFileModal(videos, { onDone: (r) => { if (r && r.moved) clearSelection(); } });
+      return;
+    }
+
+    // Download (native 15.237): every selected file to this phone through the
+    // same queue as D (scray-hetzner.js), with the folder's Download all confirm.
+    // The ticks stay, so the selection is still there after it.
+    if (what === 'download') {
+      if (typeof window.scrayDownloadMany !== 'function') { alert('Download is not available here.'); return; }
+      await window.scrayDownloadMany(videos);
       return;
     }
 

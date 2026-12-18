@@ -4,6 +4,13 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### native 15.241 — test: download limit buttons visible
+<!-- 2026-12-18T15:05Z -->
+- **Reported:** in the download sheet's stepper the − and + weren't showing, and the buttons ran past the sheet's edge.
+- **Now:** the two buttons are fixed-size (52 × 44), dark with a white − and +, and sit either side of the count.
+- **Checked:** `node --check` on render.js. Not run on a device yet.
+- **Files:** native `assets/web/render.js`, `assets/web/VERSION`, `scray-changelog.md`.
+
 ### native 15.240 — test: download limit chosen before start
 <!-- 2026-12-18T15:00Z -->
 - **Asked:** choose the number of simultaneous downloads before they start; the stepper was only in the panel, which appears once they have begun.

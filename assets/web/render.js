@@ -1817,9 +1817,9 @@ window.scrayDownloadMany = async function (videos) {
     m.id = 'dlConfirm';
     m.style.cssText = 'transform:none;z-index:2147483647;padding:20px 20px 120px;';
     const stepper = lim ? '<div style="display:flex;align-items:center;justify-content:center;gap:14px;margin:14px 0;">' +
-        '<button type="button" class="modal-btn modal-btn-secondary" data-step="-1" style="flex:0 0 auto;margin:0;min-width:44px;">&minus;</button>' +
-        '<span id="dlConfirmN" style="min-width:90px;text-align:center;"></span>' +
-        '<button type="button" class="modal-btn modal-btn-secondary" data-step="1" style="flex:0 0 auto;margin:0;min-width:44px;">+</button></div>' : '';
+        '<button type="button" data-step="-1" style="flex:0 0 52px;width:52px;height:44px;margin:0;padding:0;border:0;border-radius:10px;background:#374151;color:#fff;font-size:28px;font-weight:700;line-height:1;text-align:center;">&minus;</button>' +
+        '<span id="dlConfirmN" style="min-width:90px;text-align:center;font-size:18px;"></span>' +
+        '<button type="button" data-step="1" style="flex:0 0 52px;width:52px;height:44px;margin:0;padding:0;border:0;border-radius:10px;background:#374151;color:#fff;font-size:28px;font-weight:700;line-height:1;text-align:center;">+</button>' + '</div>' : '';
     m.innerHTML = '<div class="basket-json-modal-content" style="transform:none;max-width:360px;">' +
         '<h3>Download ' + list.length + ' file' + (list.length === 1 ? '' : 's') + '</h3>' +
         (bytes ? '<div style="opacity:.8;">' + formatFileSize(bytes) + '</div>' : '') + stepper +

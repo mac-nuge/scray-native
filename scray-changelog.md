@@ -4,6 +4,14 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### native 15.238 — test: offline toggle adds not offline
+<!-- 2026-12-18T13:56Z -->
+- **Asked:** the Offline button's cycle had only *all* and *offline*; add *not offline*.
+- **Now:** the button cycles **Offline** (all) → **⬇ n** (only files on this phone) → **Not offline** (the phone-only files left out) → Offline. The not-offline state is blue; the offline one stays orange.
+- **How:** the button's `data-active` flag is now `data-state` (any / only / none), as the Hetzner filter already is. randomiser.js filters on it, and the Reset paths set it back to any.
+- **Checked:** `node --check` on randomiser.js. Not run on a device yet.
+- **Files:** native `assets/web/randomiser.js`, `assets/web/index.html`, `assets/web/VERSION`, `scray-changelog.md`.
+
 ### native 15.237 — test: bulk download and download limit
 <!-- 2026-12-18T12:44Z -->
 - **Asked:** a Download option in the bulk action bar, and control over how many files download at once.

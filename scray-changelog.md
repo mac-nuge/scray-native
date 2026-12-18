@@ -4,6 +4,14 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### native 15.240 — test: download limit chosen before start
+<!-- 2026-12-18T15:00Z -->
+- **Asked:** choose the number of simultaneous downloads before they start; the stepper was only in the panel, which appears once they have begun.
+- **Now:** Download all and the bulk ⬇ ask in a small sheet with **− N at once +** above Download and Cancel. The number is the same one the panel's stepper uses, kept on this phone.
+- **Note:** lowering it later (in the panel) stops new files starting but doesn't pause ones already coming down; Cancel this file does that.
+- **Checked:** `node --check` on render.js and scray-hetzner.js. Not run on a device yet.
+- **Files:** native `assets/web/render.js`, `assets/web/scray-hetzner.js`, `assets/web/VERSION`, `scray-changelog.md`.
+
 ### native 15.239 — test: fix toggles broken by 15.238
 <!-- 2026-12-18T14:50Z -->
 - **Reported:** every toggle stopped working on 15.238.

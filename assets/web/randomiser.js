@@ -1090,7 +1090,7 @@ window.scrayClearAllFilters = function (ev) {
    window.syncOrientationToggleLabel?.();
 
    const offlineBtn = document.getElementById("offlineOnlyToggleBtn");
-   if (offlineBtn) offlineBtn.dataset.active = "0";
+   if (offlineBtn) offlineBtn.dataset.state = "any";
    window.syncOfflineOnlyToggleLabel?.();
 
    const stashBtn = document.getElementById("stashFilterToggleBtn");
@@ -3772,9 +3772,11 @@ if (document.getElementById("uncataloguedToggleBtn")?.dataset.active === "1") {
 
 // Offline filter (native 15.11, as Picker's): only files on this phone - the
 // ones that play with no connection - not the ones that stream from Hetzner.
-if (document.getElementById("offlineOnlyToggleBtn")?.dataset.active === "1" &&
-    typeof window.scrayIsOffline === "function") {
- videos = videos.filter(v => window.scrayIsOffline(v));
+// native 15.238: any - no filter; only - files on this phone; none - "Not offline", the phone-only files left out.
+const offlineState = document.getElementById("offlineOnlyToggleBtn")?.dataset.state || "any";
+if (offlineState !== "any" && typeof window.scrayIsOffline === "function") {
+ const wantOff = offlineState === "only";
+ videos = videos.filter(v => !!window.scrayIsOffline(v) === wantOff);
 }
 
 // Hetzner filter (native 15.10, as picker 15.9). Judged by scrayIsHetznerVideo
@@ -4122,7 +4124,7 @@ if (typeof window.syncUncataloguedToggleLabel === "function") window.syncUncatal
 
 // Reset the offline filter (native 15.11)
 const offlineOnlyBtn = document.getElementById("offlineOnlyToggleBtn");
-if (offlineOnlyBtn) offlineOnlyBtn.dataset.active = "0";
+if (offlineOnlyBtn) offlineOnlyBtn.dataset.state = "any";
 if (typeof window.syncOfflineOnlyToggleLabel === "function") window.syncOfflineOnlyToggleLabel();
 
 // Reset the Hetzner filter (native 15.10)
@@ -4928,58 +4930,26 @@ searchBox.addEventListener("keydown", (e) => {
   window.syncUncataloguedToggleLabel = function () {
       const b = document.getElementById("uncataloguedToggleBtn");
       if (!b) return;
-      const on = b.dataset.active === "1";
-      b.textContent = "Uncat"; // picker 15.7 / native 15.5: one label, the blue says it is on
-      b.style.background = on ? "#007bff" : "#555";
-  };
-
-  const uncataloguedToggleBtn = document.getElementById("uncataloguedToggleBtn");
-  if (uncataloguedToggleBtn) {
-      uncataloguedToggleBtn.addEventListener("click", () => {
-          uncataloguedToggleBtn.dataset.active = uncataloguedToggleBtn.dataset.active === "1" ? "0" : "1";
-          window.syncUncataloguedToggleLabel();
-          window.skipSearchScroll = true;
-          filterDisplayedByFilename();
-      });
-      window.syncUncataloguedToggleLabel();
-  }
-
-  // ✅ Offline filter (native 15.11, as Picker's). Orange when on, with the
-  // count of files on this phone in the label.
-  // native 15.13: the count read window.allVideos, which only Picker sets, so
-  // it was always 0. It now counts the whole library - every phone file in
-  // every folder, not just Offline/ - whatever else is filtered. The count is
-  // kept in scrayOfflineCount: getFilteredVideos refreshes it from the list it
-  // has already read, and a call here with none yet reads the library itself.
-  window.scrayCountOffline = function (all) {
-      if (!Array.isArray(all) || typeof window.scrayIsOffline !== "function") return null;
-      const n = all.filter(window.scrayIsOffline).length;
-      const changed = n !== window.scrayOfflineCount;
-      window.scrayOfflineCount = n;
-      if (changed) window.syncOfflineOnlyToggleLabel({ fromCount: true });
-      return n;
-  };
-
-  window.syncOfflineOnlyToggleLabel = function (opts) {
-      const b = document.getElementById("offlineOnlyToggleBtn");
-      if (!b) return;
-      const on = b.dataset.active === "1";
+      const state = b.dataset.state || "any";
       const n = window.scrayOfflineCount;
-      // native 15.14: "Offline" when off; when on, just a download symbol (a
-      // down arrow in a circle, drawn so it's the same on every iOS) and the
-      // count.
-      if (on) {
+      // native 15.14: "Offline" when all; when only-on-phone, a download symbol
+      // (a down arrow in a circle, drawn so it's the same on every iOS) and the
+      // count. native 15.238: "Not offline" for the phone-only files left out.
+      if (state === "only") {
           b.innerHTML = '<svg viewBox="0 0 16 16" width="1.05em" height="1.05em" aria-hidden="true" ' +
               'style="vertical-align:-0.18em;margin-right:4px"><circle cx="8" cy="8" r="7" fill="none" ' +
               'stroke="currentColor" stroke-width="1.6"/><path d="M8 4v7M5 8.2 8 11.2l3-3" fill="none" ' +
               'stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
               String(n ?? "…");
           b.setAttribute("aria-label", `Offline only: ${n ?? "…"} on this phone`);
+      } else if (state === "none") {
+          b.textContent = "Not offline";
+          b.setAttribute("aria-label", "Not offline: files that are not on this phone");
       } else {
           b.textContent = "Offline";
           b.removeAttribute("aria-label");
       }
-      b.style.background = on ? "#ff9800" : "#555";
+      b.style.background = state === "only" ? "#ff9800" : state === "none" ? "#3a6ea5" : "#555";
       b.style.color = "#fff";
       // Recount from the library unless this call came from a count.
       if (!(opts && opts.fromCount) && typeof getAllVideos === "function") {
@@ -4990,8 +4960,9 @@ searchBox.addEventListener("keydown", (e) => {
   const offlineOnlyToggleBtn = document.getElementById("offlineOnlyToggleBtn");
   if (offlineOnlyToggleBtn) {
       offlineOnlyToggleBtn.addEventListener("click", () => {
-          offlineOnlyToggleBtn.dataset.active =
-              offlineOnlyToggleBtn.dataset.active === "1" ? "0" : "1";
+          // native 15.238: all -> offline -> not offline -> all
+          const nextState = { any: "only", only: "none", none: "any" };
+          offlineOnlyToggleBtn.dataset.state = nextState[offlineOnlyToggleBtn.dataset.state || "any"] || "only";
           window.syncOfflineOnlyToggleLabel();
           window.skipSearchScroll = true;
           filterDisplayedByFilename();

@@ -39,13 +39,16 @@ final class ScrayFileClashPrompt: UIViewController {
     private let answer: Answer
     /// native 15.243: when set, a "Copy file URL" button copies the real address and cancels.
     private let copyURL: (() -> Void)?
+    /// native 15.244: "Send to Converter" queues the real address there, then cancels.
+    private let sendURL: (() -> Void)?
 
     private var remember = false
     private let tickButton = UIButton(type: .system)
 
     private init(filename: String, existingBytes: Int64, incomingBytes: Int64,
-                 copyURL: (() -> Void)? = nil, answer: @escaping Answer) {
+                 copyURL: (() -> Void)? = nil, sendURL: (() -> Void)? = nil, answer: @escaping Answer) {
         self.copyURL = copyURL
+        self.sendURL = sendURL
         self.filename = filename
         self.existingBytes = existingBytes
         self.incomingBytes = incomingBytes
@@ -84,11 +87,13 @@ final class ScrayFileClashPrompt: UIViewController {
                      existingBytes: Int64,
                      incomingBytes: Int64,
                      copyURL: (() -> Void)? = nil,
+                     sendURL: (() -> Void)? = nil,
                      answer: @escaping Answer) -> UIViewController {
         ScrayFileClashPrompt(filename: filename,
                              existingBytes: existingBytes,
                              incomingBytes: incomingBytes,
                              copyURL: copyURL,
+                             sendURL: sendURL,
                              answer: answer)
     }
 
@@ -138,6 +143,7 @@ final class ScrayFileClashPrompt: UIViewController {
 
         var rows: [UIView] = [title, name, detail, tickButton, replace, keep]
         if copyURL != nil { rows.append(filled("Copy file URL", color: .systemTeal, action: #selector(copyTapped))) }
+        if sendURL != nil { rows.append(filled("Send to Converter", color: .systemIndigo, action: #selector(sendTapped))) }
         rows.append(cancel)
         let stack = UIStackView(arrangedSubviews: rows)
         stack.axis = .vertical
@@ -186,6 +192,8 @@ final class ScrayFileClashPrompt: UIViewController {
     @objc private func cancelTapped()  { finish(nil) }
     /// Copies the address, then cancels: nothing is downloaded.
     @objc private func copyTapped()    { copyURL?(); finish(nil) }
+    /// Queues it on Converter, then cancels: nothing is downloaded here or replaced.
+    @objc private func sendTapped()    { sendURL?(); finish(nil) }
 
     private func finish(_ choice: ScrayClashChoice?) {
         // Cancelling answers nothing for the rest of the run, whatever the

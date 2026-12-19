@@ -4,6 +4,14 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### native 15.244 — test: send file URL to converter
+<!-- 2026-12-19T17:50Z -->
+- **Asked:** besides Copy file URL, a way to send the real download address straight to Converter and queue it, as if pasted into its box and Queue pressed (default folder, Downloads).
+- **Now:** both the download prompt and the already-in-your-folder card have **Send to Converter**. It calls api.php `pagegrab_start` with that address (no name, default folder) and cancels the phone's own download. A toast says Queued on Converter. If Converter has downloaded the link before, an alert says so and offers Queue again (the same as its Download it again).
+- **Needs:** browse 15.654 on the server: `pagegrab_start` was console-only, and now accepts a phone signed in with its own key. The shared device key is still refused, and the alert shows that error.
+- **Note:** Swift change, needs an IPA build. Not run on a device yet.
+- **Files:** native `modules/scray-native/ios/ScrayBrowser.swift`, `modules/scray-native/ios/ScrayFileClash.swift`, `assets/web/VERSION`, `scray-changelog.md`.
+
 ### native 15.243 — test: copy file URL on already-there prompt
 <!-- 2026-12-19T17:15Z -->
 - **Reported:** when the video is already in the folder, the Replace / Keep both card shows instead of the download prompt, so there was no Copy file URL.

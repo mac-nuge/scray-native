@@ -3676,9 +3676,49 @@ final class ScrayBrowserViewController: UIViewController,
                     self?.flash("Copied file URL")
                     completion(false)   // cancels the download
                 })
+                // native 15.244: queue it on Converter, as if pasted into its box.
+                alert.addAction(UIAlertAction(title: "Send to Converter", style: .default) { [weak self] _ in
+                    self?.sendToConverter(fileURL)
+                    completion(false)   // the box downloads it, not the phone
+                })
             }
             alert.addAction(UIAlertAction(title: "Download", style: .default) { _ in completion(true) })
             self.presentSafely(alert)
+        }
+    }
+
+    /// native 15.244: queue `url` on Converter's "Download from links" (api.php
+    /// pagegrab_start), exactly as if pasted into its box and Queue pressed: no
+    /// name, default folder (/Downloads). The box downloads it, not the phone.
+    /// A link downloaded before is reported by the server, not queued; the
+    /// alert offers to queue it again.
+    fileprivate func sendToConverter(_ url: URL, force: Bool = false) {
+        flash("Sending to Converter…")
+        var item: [String: Any] = ["url": url.absoluteString]
+        if force { item["force"] = true }
+        let body: [String: Any] = ["items": [item], "dir": "", "by": "native-browser"]
+        ScrayBrowserSync.shared.call("pagegrab_start", body) { [weak self] r in
+            guard let self = self else { return }
+            switch r {
+            case .success(let j):
+                if ((j["queued"] as? Int) ?? 0) > 0 { self.flash("Queued on Converter"); return }
+                let first = (j["results"] as? [[String: Any]])?.first
+                if (first?["seen"] as? Bool) == true {
+                    let alert = UIAlertController(title: "Downloaded before",
+                                                  message: (first?["error"] as? String) ?? "Converter has already downloaded this link.",
+                                                  preferredStyle: .alert)
+                    alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+                    alert.addAction(UIAlertAction(title: "Queue again", style: .default) { [weak self] _ in
+                        self?.sendToConverter(url, force: true)
+                    })
+                    self.presentSafely(alert)
+                } else {
+                    self.showAlert(title: "Converter refused it",
+                                   message: (first?["error"] as? String) ?? "Nothing was queued.")
+                }
+            case .failure(let e):
+                self.showAlert(title: "Couldn't send to Converter", message: e.localizedDescription)
+            }
         }
     }
 
@@ -3797,6 +3837,9 @@ final class ScrayBrowserViewController: UIViewController,
                                                        UIPasteboard.general.string = url.absoluteString
                                                        self?.flash("Copied file URL")
                                                    }
+                                               },
+                                               sendURL: next.fileURL.map { url in
+                                                   { [weak self] in self?.sendToConverter(url) }
                                                }) { [weak self] choice, remember in
             guard let self = self else { return }
             if let choice = choice, remember { self.clashChoiceForRun = choice }

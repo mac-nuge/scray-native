@@ -3651,7 +3651,11 @@ final class ScrayBrowserViewController: UIViewController,
     /// The Safari-style "do you want to download this?" prompt. Also the point
     /// at which the destination is named, so there's no surprise about where
     /// the file went.
-    fileprivate func confirmDownload(filename: String, size: Int64, completion: @escaping (Bool) -> Void) {
+    /// native 15.242: `fileURL` is the address the file really comes from (after
+    /// redirects), which a link's hover/preview often doesn't show. When given,
+    /// the prompt offers "Copy file URL" as well as Download; copying cancels
+    /// the download.
+    fileprivate func confirmDownload(filename: String, size: Int64, fileURL: URL? = nil, completion: @escaping (Bool) -> Void) {
         DispatchQueue.main.async {
             let folder = ScrayDownloadFolder.shared
             var bits: [String] = []
@@ -3666,6 +3670,13 @@ final class ScrayBrowserViewController: UIViewController,
                 message: bits.isEmpty ? nil : bits.joined(separator: " · "),
                 preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in completion(false) })
+            if let fileURL = fileURL {
+                alert.addAction(UIAlertAction(title: "Copy file URL", style: .default) { [weak self] _ in
+                    UIPasteboard.general.string = fileURL.absoluteString
+                    self?.flash("Copied file URL")
+                    completion(false)   // cancels the download
+                })
+            }
             alert.addAction(UIAlertAction(title: "Download", style: .default) { _ in completion(true) })
             self.presentSafely(alert)
         }
@@ -3796,13 +3807,13 @@ final class ScrayBrowserViewController: UIViewController,
     /// name clash is asked INSTEAD of the plain confirm - Replace / Keep both
     /// / Cancel already is the confirmation, and two prompts in a row would
     /// be one too many. `overwrite` is nil when there was no clash.
-    fileprivate func confirmOrClash(filename: String, size: Int64,
+    fileprivate func confirmOrClash(filename: String, size: Int64, fileURL: URL? = nil,
                                     completion: @escaping (_ proceed: Bool, _ overwrite: Bool?) -> Void) {
         checkClash(filename: filename, incomingSize: size) { [weak self] outcome in
             guard let self = self else { return }
             switch outcome {
             case .noClash:
-                self.confirmDownload(filename: filename, size: size) { completion($0, nil) }
+                self.confirmDownload(filename: filename, size: size, fileURL: fileURL) { completion($0, nil) }
             case .replace:  completion(true, true)
             case .keepBoth: completion(true, false)
             case .cancel:   completion(false, nil)
@@ -3980,9 +3991,11 @@ extension ScrayBrowserViewController: WKDownloadDelegate {
         let membersName = ScrayMembers.shared.name(for: download.originalRequest?.url, suggested: suggestedFilename)
         let name = membersName ?? sanitizedFilename(suggestedFilename)
         let expected = response.expectedContentLength > 0 ? response.expectedContentLength : 0
+        // native 15.242: response.url is the final address after redirects: the real file URL.
+        let realURL = response.url ?? download.originalRequest?.url
         let ask: (String, Int64, @escaping (Bool, Bool?) -> Void) -> Void = membersName != nil
             ? { _, _, go in go(true, nil) }
-            : { [weak self] n, size, go in self?.confirmOrClash(filename: n, size: size, completion: go) }
+            : { [weak self] n, size, go in self?.confirmOrClash(filename: n, size: size, fileURL: realURL, completion: go) }
 
         // The completion handler may be called asynchronously, which is what
         // lets the prompt sit in front of it. The transfer only starts once

@@ -4,6 +4,13 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### native 15.242 — test: copy file URL on download
+<!-- 2026-12-19T14:45Z -->
+- **Asked:** some sites don't show the real file address on hover; it only appears once the download starts. Offer to copy it instead of downloading.
+- **Now:** the browser's "Download this file?" prompt has a **Copy file URL** button between Cancel and Download. It copies the address the file is actually served from (after any redirects) and cancels the download. Download works as before.
+- **Note:** Swift change, so it needs an IPA build. The prompt doesn't appear where a file with the same name is already saved (that sheet is unchanged), or for members-helper downloads. Not run on a device yet.
+- **Files:** native `modules/scray-native/ios/ScrayBrowser.swift`, `assets/web/VERSION`, `scray-changelog.md`.
+
 ### native 15.241 — test: download limit buttons visible
 <!-- 2026-12-18T15:05Z -->
 - **Reported:** in the download sheet's stepper the − and + weren't showing, and the buttons ran past the sheet's edge.

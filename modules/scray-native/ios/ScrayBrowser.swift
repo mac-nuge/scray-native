@@ -3750,12 +3750,14 @@ final class ScrayBrowserViewController: UIViewController,
     /// starts three at once, so two clashes can be found together; they're
     /// shown one after another, and a "rest of this run" answer to the first
     /// settles the others without showing them.
-    private var clashQueue: [(name: String, size: Int64, done: (ScrayClashOutcome) -> Void)] = []
+    private var clashQueue: [(name: String, size: Int64, fileURL: URL?, done: (ScrayClashOutcome) -> Void)] = []
     private var clashShowing = false
 
     /// Is `filename` already in the download folder - and if so, what to do?
     /// Always answers on the main queue, exactly once.
-    fileprivate func checkClash(filename: String, incomingSize: Int64,
+    /// native 15.243: `fileURL` (the file's real address) lets the clash card
+    /// offer "Copy file URL" too, as the plain prompt does.
+    fileprivate func checkClash(filename: String, incomingSize: Int64, fileURL: URL? = nil,
                                 completion: @escaping (ScrayClashOutcome) -> Void) {
         DispatchQueue.main.async {
             guard ScrayDownloadFolder.shared.hasFolder,
@@ -3767,7 +3769,7 @@ final class ScrayBrowserViewController: UIViewController,
                 completion(remembered == .replace ? .replace : .keepBoth)
                 return
             }
-            self.clashQueue.append((filename, incomingSize, completion))
+            self.clashQueue.append((filename, incomingSize, fileURL, completion))
             self.showNextClash()
         }
     }
@@ -3789,7 +3791,13 @@ final class ScrayBrowserViewController: UIViewController,
         clashShowing = true
         let prompt = ScrayFileClashPrompt.make(filename: next.name,
                                                existingBytes: existingBytes,
-                                               incomingBytes: next.size) { [weak self] choice, remember in
+                                               incomingBytes: next.size,
+                                               copyURL: next.fileURL.map { url in
+                                                   { [weak self] in
+                                                       UIPasteboard.general.string = url.absoluteString
+                                                       self?.flash("Copied file URL")
+                                                   }
+                                               }) { [weak self] choice, remember in
             guard let self = self else { return }
             if let choice = choice, remember { self.clashChoiceForRun = choice }
             switch choice {
@@ -3809,7 +3817,7 @@ final class ScrayBrowserViewController: UIViewController,
     /// be one too many. `overwrite` is nil when there was no clash.
     fileprivate func confirmOrClash(filename: String, size: Int64, fileURL: URL? = nil,
                                     completion: @escaping (_ proceed: Bool, _ overwrite: Bool?) -> Void) {
-        checkClash(filename: filename, incomingSize: size) { [weak self] outcome in
+        checkClash(filename: filename, incomingSize: size, fileURL: fileURL) { [weak self] outcome in
             guard let self = self else { return }
             switch outcome {
             case .noClash:

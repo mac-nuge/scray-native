@@ -37,11 +37,15 @@ final class ScrayFileClashPrompt: UIViewController {
     private let existingBytes: Int64
     private let incomingBytes: Int64
     private let answer: Answer
+    /// native 15.243: when set, a "Copy file URL" button copies the real address and cancels.
+    private let copyURL: (() -> Void)?
 
     private var remember = false
     private let tickButton = UIButton(type: .system)
 
-    private init(filename: String, existingBytes: Int64, incomingBytes: Int64, answer: @escaping Answer) {
+    private init(filename: String, existingBytes: Int64, incomingBytes: Int64,
+                 copyURL: (() -> Void)? = nil, answer: @escaping Answer) {
+        self.copyURL = copyURL
         self.filename = filename
         self.existingBytes = existingBytes
         self.incomingBytes = incomingBytes
@@ -79,10 +83,12 @@ final class ScrayFileClashPrompt: UIViewController {
     static func make(filename: String,
                      existingBytes: Int64,
                      incomingBytes: Int64,
+                     copyURL: (() -> Void)? = nil,
                      answer: @escaping Answer) -> UIViewController {
         ScrayFileClashPrompt(filename: filename,
                              existingBytes: existingBytes,
                              incomingBytes: incomingBytes,
+                             copyURL: copyURL,
                              answer: answer)
     }
 
@@ -130,7 +136,10 @@ final class ScrayFileClashPrompt: UIViewController {
         let keep    = filled("Keep both", color: .systemBlue, action: #selector(keepTapped))
         let cancel  = filled("Cancel", color: .systemGray, action: #selector(cancelTapped))
 
-        let stack = UIStackView(arrangedSubviews: [title, name, detail, tickButton, replace, keep, cancel])
+        var rows: [UIView] = [title, name, detail, tickButton, replace, keep]
+        if copyURL != nil { rows.append(filled("Copy file URL", color: .systemTeal, action: #selector(copyTapped))) }
+        rows.append(cancel)
+        let stack = UIStackView(arrangedSubviews: rows)
         stack.axis = .vertical
         stack.spacing = 10
         stack.setCustomSpacing(4, after: title)
@@ -175,6 +184,8 @@ final class ScrayFileClashPrompt: UIViewController {
     @objc private func replaceTapped() { finish(.replace) }
     @objc private func keepTapped()    { finish(.keepBoth) }
     @objc private func cancelTapped()  { finish(nil) }
+    /// Copies the address, then cancels: nothing is downloaded.
+    @objc private func copyTapped()    { copyURL?(); finish(nil) }
 
     private func finish(_ choice: ScrayClashChoice?) {
         // Cancelling answers nothing for the rest of the run, whatever the

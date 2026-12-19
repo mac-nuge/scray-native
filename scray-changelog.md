@@ -4,6 +4,13 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### native 15.243 — test: copy file URL on already-there prompt
+<!-- 2026-12-19T17:15Z -->
+- **Reported:** when the video is already in the folder, the Replace / Keep both card shows instead of the download prompt, so there was no Copy file URL.
+- **Now:** that card has a **Copy file URL** button (teal, above Cancel). It copies the address the file is actually served from and cancels, so nothing is downloaded or replaced.
+- **Note:** Swift change, needs an IPA build. If you've ticked "Do this for the rest of this run", the card isn't shown, so there's no copy option for those. Not run on a device yet.
+- **Files:** native `modules/scray-native/ios/ScrayBrowser.swift`, `modules/scray-native/ios/ScrayFileClash.swift`, `assets/web/VERSION`, `scray-changelog.md`.
+
 ### native 15.242 — test: copy file URL on download
 <!-- 2026-12-19T14:45Z -->
 - **Asked:** some sites don't show the real file address on hover; it only appears once the download starts. Offer to copy it instead of downloading.

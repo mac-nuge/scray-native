@@ -4032,7 +4032,23 @@ function scrayScrubStamp(t) {
     const time = formatDuration(t * 1000);
     if (!(d > 0) || !isFinite(d)) return time;
     const pct = Math.max(0, Math.min(100, Math.floor((100 * t) / d)));
+    // native 15.246: in FLS the % sits on the progress bar's right end instead,
+    // mirroring the elapsed / remaining time on the left.
+    if (document.body.classList.contains('manual-rotate-landscape') && scrayShowBarPct(pct)) return time;
     return `${time} \u00b7 ${pct}%`;
+}
+
+// Up while the scrub readout is: each move of the finger restarts the timer.
+// False if there is no bar to put it on, and the % stays with the time.
+let scrayBarPctTimer = null;
+function scrayShowBarPct(pct) {
+    const el = document.querySelector('.permanent-progress-pct');
+    if (!el) return false;
+    el.textContent = `${pct}%`;
+    el.classList.add('is-on');
+    clearTimeout(scrayBarPctTimer);
+    scrayBarPctTimer = setTimeout(() => el.classList.remove('is-on'), 500);
+    return true;
 }
 
 // ========================
@@ -7627,7 +7643,7 @@ permanentProgress.id = 'permanentProgressBar';
 // --scray-progress-bar-opacity (30%), and a child would be dimmed with it.
 document.body.classList.toggle('scray-ts-with-controls', PROGRESS_TIMESTAMP_WITH_CONTROLS);
 permanentProgress.innerHTML = `
-<div class="permanent-progress-ts-anchor"><div class="permanent-progress-timestamp">0:00 / 0:00</div></div>
+<div class="permanent-progress-ts-anchor"><div class="permanent-progress-timestamp">0:00 / 0:00</div><div class="permanent-progress-pct"></div></div>
 <div class="permanent-progress-buffered-label"></div>
 <div class="permanent-progress-bar">
 <div class="permanent-progress-filled"></div>

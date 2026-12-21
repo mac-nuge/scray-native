@@ -8264,6 +8264,23 @@ body.scray-ts-with-controls .plyr--hide-controls .permanent-progress-ts-anchor >
   opacity: 0 !important;
 }
 
+/* Scrub % on the bar's right end, FLS only (native 15.246): the timestamp's
+   mirror image. player.js (scrayShowBarPct) puts it up while scrubbing. */
+.permanent-progress-pct {
+  position: absolute;
+  right: 0;                                 /* ⚙️ nudge left from the bar's end */
+  bottom: 3px;                              /* ⚙️ as the timestamp */
+  color: #fff;
+  font-size: 0.65rem;
+  line-height: 1;
+  white-space: nowrap;
+  text-shadow: 1px 1px 2px rgba(0,0,0,0.8);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+body.manual-rotate-landscape .permanent-progress-pct.is-on { opacity: 1; }
+
 /* =========================================================================
    ⬆ UPLOAD TO ONEDRIVE (native 13.47) - scray-upload.js
    The sheet reuses .basket-json-modal; these are its insides, and the

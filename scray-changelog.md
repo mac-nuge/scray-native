@@ -4,6 +4,13 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### picker 15.170 · native 15.248 — test: basket pill emoji only
+<!-- 2026-12-21T22:45Z -->
+- **Asked:** change the basket tag to just the emoji, without the word Basket.
+- **Now:** the basket mode pill shows only 🧺. Tapping it still leaves the mode.
+- **Note:** web-only, no IPA build needed. Not run on a device.
+- **Files:** `randomiser.js`, `VERSION`, `scray-changelog.md` in both (native under `assets/web/`).
+
 ### picker 15.169 · native 15.247 — test: VLC fallback, basket mode, clear options
 <!-- 2026-12-21T22:42Z -->
 - **Asked:** (1) open VLC automatically when an MP4 won't play; (2) a basket filter mode, started by playing a video from the basket, shown as a 🧺 pill, where next and random only pick from the basket (with any tags / search also on); (3) holding the search button offers clear all, clear tags only or clear search only.

@@ -4,6 +4,14 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### native 15.245 — test: VLC button on player
+<!-- 2026-12-21T22:30Z -->
+- **Asked:** an option to play any video in the VLC player, not just the formats iOS can't play, on the video player buttons.
+- **Now:** a **VLC** button on the control bar in MPB, MPFS and FLS. It opens the current video in VLC from where you are. Closing VLC (✕ or drag down) comes back to the web player, paused at the point VLC reached; VLC's ⏭ plays the next in the list as before. One sitting still counts one view.
+- **Settings > Player controls:** it is listed as Play in VLC, so it can be moved, put in ... or hidden.
+- **Note:** web-only, no IPA build needed (VLC is already in the app from 15.77). VLC opens portrait and muted, as it already does. Not run on a device yet.
+- **Files:** native `assets/web/player.js`, `assets/web/scray-player-controls.js`, `assets/web/style.css`, `assets/web/VERSION`, `scray-changelog.md`.
+
 ### native 15.244 — test: send file URL to converter
 <!-- 2026-12-19T17:50Z -->
 - **Asked:** besides Copy file URL, a way to send the real download address straight to Converter and queue it, as if pasted into its box and Queue pressed (default folder, Downloads).

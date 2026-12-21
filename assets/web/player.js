@@ -6296,6 +6296,32 @@ function attachBookmarkQuickButton() {
     console.log(' Bookmark quick-add button attached');
 }
 
+// VLC (native 15.245): the current video in the VLC player. In every mode by
+// default; Settings > Player controls can move or hide it.
+function attachVlcButton() {
+    const controls = document.querySelector('.plyr__controls');
+    if (!controls) return;
+    if (controls.querySelector('.plyr-vlc-quick')) return; // prevent duplicates
+    if (!window.ScrayBridge || typeof window.ScrayBridge.vlcPlay !== 'function') return;
+
+    const btn = document.createElement("button");
+    btn.type = 'button';
+    btn.className = "plyr__control plyr-vlc-quick";
+    btn.textContent = 'VLC';
+    btn.title = 'Play in the VLC player';
+    btn.onclick = (e) => {
+        e.currentTarget.blur();
+        window.scrayOpenCurrentInVlc();
+    };
+
+    const fullscreenBtn = controls.querySelector('[data-plyr="fullscreen"]');
+    if (fullscreenBtn) {
+        controls.insertBefore(btn, fullscreenBtn);
+    } else {
+        controls.appendChild(btn);
+    }
+}
+
 function attachBasketQuickButton() {
     const controls = document.querySelector('.plyr__controls');
     if (!controls) return;
@@ -9001,6 +9027,7 @@ window.plyrPlayer.on('loadstart', window.scrayRebuildPlayerControls = () => {
     attachPlayNextButton();
     attachBasketQuickButton();
     attachBookmarkQuickButton();
+    attachVlcButton();
     window.scrayApplyPlayerControls?.(); // Settings > Player controls (scray-player-controls.js)
     attachFrameStepButtons();
     // The rebuilt bar comes back with none of FLS's inline rotation styles -
@@ -9391,6 +9418,7 @@ attachHistorySequenceButton(); //  Add play-through-history quick-action button
 attachPlayNextButton(); //  Add play-next quick-action button
 attachBasketQuickButton(); //  Add basket quick-view button
 attachBookmarkQuickButton(); //  Add bookmark quick-add button
+attachVlcButton();
 window.scrayApplyPlayerControls?.(); // Settings > Player controls (scray-player-controls.js)
 attachFrameStepButtons(); // Add frame-by-frame step buttons
 // Frame-step columns removed - the left half is now jog-scrub and triple-tap
@@ -10020,6 +10048,7 @@ attachHistorySequenceButton(); //  Re-attach play-through-history button on new 
 attachPlayNextButton(); //  Re-attach play-next button on new video
 attachBasketQuickButton(); //  Re-attach basket quick-view button on new video
 attachBookmarkQuickButton(); //  Re-attach bookmark quick-add button on new video
+attachVlcButton();
 window.scrayApplyPlayerControls?.(); // Settings > Player controls (scray-player-controls.js)
 // Deferred start point (bookmark rows, and anything else that wants to open
 // part-way in). loadedmetadata is the earliest the duration is known, so it is
@@ -13226,7 +13255,10 @@ window.showVideoError = showVideoError;
 //
 // Returns straight away; the VLC player runs on its own. onUnavailable runs
 // if this IPA has no VLC (an older build with newer web files).
-window.scrayPlayInVlc = function (video, startAt, previewOnly, onUnavailable) {
+// native 15.245: opts is for the VLC button - { viewCounted: the web player
+// already counted this sitting's view, onClose(res): what to do on close
+// instead of stopping the web player }. onViewCounted(): VLC counted one.
+window.scrayPlayInVlc = function (video, startAt, previewOnly, onUnavailable, opts = {}) {
     const unavailable = (why) => {
         console.warn('[vlc] not available:', why);
         if (typeof onUnavailable === 'function') onUnavailable();
@@ -13258,18 +13290,53 @@ window.scrayPlayInVlc = function (video, startAt, previewOnly, onUnavailable) {
         const trackOn = typeof window.queueExcelUpdate === 'function'
             && (typeof window.isAutoTrackEnabled !== 'function' || window.isAutoTrackEnabled());
         if (!previewOnly && trackOn && watched >= SCRAY_VIEW_THRESHOLD_S) {
-            window.queueExcelUpdate(video, { increment_views: true, played_now: true })
-                .catch(err => console.warn('[vlc] view not recorded:', err));
+            if (!opts.viewCounted) {
+                window.queueExcelUpdate(video, { increment_views: true, played_now: true })
+                    .catch(err => console.warn('[vlc] view not recorded:', err));
+                opts.onViewCounted?.();
+            }
             window.queueExcelUpdate(video, { add_time_viewed: watched })
                 .catch(err => console.warn('[vlc] time not recorded:', err));
         }
         if (res.next && typeof window.playNextInCurrentList === 'function') {
             window.playNextInCurrentList();
+        } else if (typeof opts.onClose === 'function') {
+            opts.onClose(res);
         } else if (window.inlineVideoPlayer && typeof window.inlineVideoPlayer.stop === 'function') {
             window.inlineVideoPlayer.stop();
         }
     }).catch((err) => unavailable(err && err.message || err));
 };
+// The VLC button (native 15.245): play the current video in VLC from where the
+// web player is. Closing VLC comes back to the web player, paused at the point
+// VLC got to.
+window.scrayOpenCurrentInVlc = async function () {
+    const video = window.currentPlayingVideo;
+    const plyr = window.plyrPlayer;
+    if (!video || !plyr) return;
+    const startAt = Number(plyr.currentTime) || 0;
+    const session = (scrayWatchSession && scrayWatchSession.video?.filename === video.filename)
+        ? scrayWatchSession : null;
+    try { plyr.pause(); } catch {}
+    // A OneDrive / Hetzner link may have expired since this video was loaded.
+    try { await refreshVideoBeforeUse(video); }
+    catch (err) { console.warn('[vlc] link not refreshed:', err && err.message); }
+    if (window.currentPlayingVideo !== video) return;   // moved on while waiting
+    const unavailable = () => {
+        if (typeof showVideoError === 'function') showVideoError('VLC could not be opened for this video', video);
+    };
+    window.scrayPlayInVlc(video, startAt, !!session?.noCount, unavailable, {
+        viewCounted: !!session?.viewCounted,
+        onViewCounted: () => { if (session) session.viewCounted = true; },
+        onClose: (res) => {
+            const at = Number(res.position) || 0;
+            if (window.currentPlayingVideo === video && !res.ended && at > 0) {
+                try { plyr.currentTime = at; } catch {}
+            }
+        }
+    });
+};
+
 window.showFileNotFoundError = showFileNotFoundError;
 window.playNextInCurrentList = playNextInCurrentList;
 

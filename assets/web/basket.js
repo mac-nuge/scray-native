@@ -1202,14 +1202,20 @@ if (!basketVideos || basketVideos.length === 0) {
   return;
 }
 
+const pool = window.scrayBasketModeList?.() || basketVideos;
+if (!pool.length) {
+  alert('Nothing in the basket matches the filters');
+  return;
+}
+
 // Filter out recently played videos
-const eligibleVideos = basketVideos.filter(v => {
+const eligibleVideos = pool.filter(v => {
   const vidId = v.oneDriveId ?? v.idFromAPI ?? null;
   return !recentlyPlayedBasketVideos.includes(vidId);
 });
 
 // If all videos have been played recently (or fewer than 10 items), allow repeats
-const finalPool = eligibleVideos.length > 0 ? eligibleVideos : basketVideos;
+const finalPool = eligibleVideos.length > 0 ? eligibleVideos : pool;
 
 if (finalPool.length === 0) {
   alert('No videos available in basket');
@@ -1250,6 +1256,46 @@ if (window.inlineVideoPlayer) {
   }
 }
 }
+
+// =========================================
+// BASKET MODE (picker 15.169 / native 15.247)
+// =========================================
+// Playing anything out of the basket turns it on, until its 🧺 pill is tapped
+// or Clear all. While on, > < and every random X take only basket files -
+// those that the tags, search and other filters also leave.
+window.scrayBasketOnly = false;
+
+window.scraySetBasketOnly = function (on) {
+  on = !!on;
+  if (on === window.scrayBasketOnly) return;
+  window.scrayBasketOnly = on;
+  // > must not carry on through the whole basket once the mode is off.
+  if (!on && currentListContext === 'basket') currentListContext = 'main';
+  window.scrayMpfsDropQueue?.();           // picks made before the change
+  window.updateFloatingTagPillsFromCommon?.();
+};
+
+// The files the mode plays, in basket order. null = the mode is off.
+window.scrayBasketModeList = function () {
+  if (!window.scrayBasketOnly) return null;
+  if (!basketVideos.length) { window.scraySetBasketOnly(false); return null; }
+  const el = (id) => document.getElementById(id);
+  const on = (id, key, off) => { const b = el(id); return !!(b && b.dataset[key] && b.dataset[key] !== off); };
+  const narrowed =
+    !!window.scrayAnyFilterOn?.()
+    || !!(el('filenameSearchBox')?.value || '').trim()
+    || !!window.selectedScoreFilters?.size
+    || (el('orientationFilter') && el('orientationFilter').value !== 'any')
+    || ['offlineOnlyToggleBtn', 'stashFilterToggleBtn', 'bookmarkFilterToggleBtn', 'hetznerOnlyToggleBtn'].some(id => on(id, 'state', 'any'))
+    || ['uncataloguedToggleBtn', 'variantOnlyToggleBtn'].some(id => on(id, 'active', '0'));
+  // Nothing narrowing: the whole basket, including anything the default excludes hide.
+  if (!narrowed) return basketVideos.slice();
+  const shown = (typeof paginationState !== 'undefined' && paginationState?.allVideos) || [];
+  const ids = new Set(shown.map(v => v.oneDriveId ?? v.idFromAPI).filter(x => x != null));
+  const names = new Set(shown.map(v => String(v.filename || '').toLowerCase()).filter(Boolean));
+  return basketVideos.filter(v =>
+    ids.has(v.oneDriveId ?? v.idFromAPI) || names.has(String(v.filename || '').toLowerCase()));
+};
 
 // Export all functions
 window.addToBasket = addToBasket;

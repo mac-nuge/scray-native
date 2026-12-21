@@ -1013,7 +1013,10 @@ function scrayResetSelect(sel, value = null) {
 }
 window.scrayResetSelect = scrayResetSelect;
 
-window.scrayClearAllFilters = function (ev) {
+// opts.tagsOnly: tags, studios, performers, keywords and excludes only - the
+// search term, score, the toggle filters and basket mode are left as they are.
+window.scrayClearAllFilters = function (ev, opts = {}) {
+   if (!opts.tagsOnly) window.scraySetBasketOnly?.(false);
    if (window.commonSelectedTags) window.commonSelectedTags.clear();
    window.SCRAY_FACET_CLASSES.forEach(k => {
        const s = (window.scrayFacetFilters || {})[k];
@@ -1063,6 +1066,12 @@ window.scrayClearAllFilters = function (ev) {
                keepDefaults(window.scrayDefaultExcludeTags);
            }).catch(() => { /* list unreadable: leave the excludes as they are */ });
        }
+   }
+
+   if (opts.tagsOnly) {
+       window.skipSearchScroll = true;
+       scrayRefreshFilters();
+       return;
    }
 
    if (ev && typeof window.clearSearchPillFilter === 'function') {
@@ -2790,6 +2799,16 @@ if (!container) return;
 // through this. See the block above.
 clearPillsExceptSearch(container);
 
+// Basket mode: first in the bar; tap to leave it.
+if (window.scrayBasketOnly) {
+   const basketPill = document.createElement("span");
+   basketPill.className = "floating-tag-pill floating-tag-basket";
+   basketPill.textContent = "\ud83e\uddfa Basket";
+   basketPill.title = "Playing from the basket only - click to stop";
+   basketPill.addEventListener("click", () => window.scraySetBasketOnly(false));
+   container.appendChild(basketPill);
+}
+
 // Include pills
 Array.from(window.commonSelectedTags).forEach(tag => {
    const pill = document.createElement("span");
@@ -3904,6 +3923,9 @@ let scrayFilterLatest = Promise.resolve();
  * nothing comes out empty that way too.
  */
 async function scrayPlayPool() {
+  // Basket mode: X and friends pick only from the basket (scrayBasketModeList).
+  const basketOnly = window.scrayBasketModeList?.();
+  if (basketOnly) return basketOnly;
   const drawn = (typeof paginationState !== 'undefined' && paginationState && Array.isArray(paginationState.allVideos))
     ? paginationState.allVideos : [];
   if (drawn.length) return drawn.slice();
@@ -4048,6 +4070,7 @@ if (typeof window.syncFullscreenFilterPill === 'function') {
 
 async function clearAllFilters() {
 window.skipSearchScroll = true;
+window.scraySetBasketOnly?.(false);
 
 // ✅ Stop video player first
 if (window.inlineVideoPlayer) {

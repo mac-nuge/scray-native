@@ -2137,21 +2137,71 @@ if (jumpSearchBtn) {
 }
     });
 
-    // ⚙️ Hold to clear (picker 13.158 / native 13.156; no prompt since
-    // 13.159 / 13.157). Holding the search button clears the filter straight
-    // away, with its "Filter cleared" tooltip by the button. With nothing to
-    // clear, a hold is just a slow tap and the click above runs as normal.
-    //
-    // Since picker 14.30 / native 14.44 it clears the TAG filters too - the
-    // same thing the Clear all pill does - so one hold puts the list back to
-    // the whole catalogue. A hold now also fires with no search term, as long
-    // as some filter is on.
+    // ⚙️ Hold to clear (picker 13.158 / native 13.156). Since picker 15.169 /
+    // native 15.247 a hold offers Clear all, tags only or search only. With
+    // nothing to clear, a hold is just a slow tap and the click above runs.
     const SEARCH_HOLD_MS = 600;
     let searchHoldTimer = null;
     let searchHoldFired = false;
     const searchTerm = () => (document.getElementById("filenameSearchBox")?.value || "").trim();
     const anythingToClear = () =>
-        !!searchTerm() || !!(typeof window.scrayAnyFilterOn === "function" && window.scrayAnyFilterOn());
+        !!searchTerm() || !!window.scrayBasketOnly
+        || !!(typeof window.scrayAnyFilterOn === "function" && window.scrayAnyFilterOn());
+    // The three choices a hold offers, in a small menu above the button (and
+    // clear of the corner dock). A tap anywhere else closes it.
+    const emptySearchPill = () => {
+        const pill = document.getElementById("scraySearchPillInput");
+        if (pill) { pill.value = ""; pill.blur(); }
+        return pill;
+    };
+    const showClearMenu = () => {
+        document.getElementById("scrayClearMenu")?.remove();
+        const back = document.createElement("div");
+        back.id = "scrayClearMenu";
+        back.style.cssText = "position:fixed;inset:0;z-index:2147483600;";
+        const menu = document.createElement("div");
+        const r = jumpSearchBtn.getBoundingClientRect();
+        const left = Math.max(8, Math.min(r.left, window.innerWidth - 188));
+        menu.style.cssText = "position:fixed;width:180px;display:flex;flex-direction:column;gap:6px;"
+            + "padding:8px;background:#222;border:1px solid #555;border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,0.5);"
+            + `left:${left}px;`
+            + (r.top > window.innerHeight / 2 ? `bottom:${window.innerHeight - r.top + 8}px;` : `top:${r.bottom + 8}px;`);
+        const choice = (label, colour, run) => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.textContent = label;
+            btn.style.cssText = "width:100%;margin:0;padding:11px 8px;border:none;border-radius:6px;"
+                + `color:#fff;font-size:0.9rem;font-weight:600;background:${colour};`;
+            btn.addEventListener("click", (e) => {
+                e.stopPropagation();
+                back.remove();
+                run();
+            });
+            menu.appendChild(btn);
+        };
+        const nudge = (pill) => pill?.dispatchEvent(new Event("blur"));   // shrinks an emptied pill
+        choice("Clear all", "#f94144", () => {
+            const pill = emptySearchPill();
+            // The Clear all pill's action: it clears the search boxes itself
+            // through clearSearchPillFilter, which also positions the
+            // "Filter cleared" tooltip off the event target.
+            window.scrayClearAllFilters?.({ target: jumpSearchBtn });
+            nudge(pill);
+        });
+        choice("Clear tags only", "#555", () => window.scrayClearAllFilters?.(null, { tagsOnly: true }));
+        choice("Clear search only", "#555", () => {
+            const pill = emptySearchPill();
+            window.clearSearchPillFilter?.({ target: jumpSearchBtn });
+            nudge(pill);
+        });
+        // Only a press that STARTS outside closes it: letting go of the hold can
+        // send its click here (the backdrop now covers the button).
+        let pressedOutside = false;
+        back.addEventListener("pointerdown", (e) => { pressedOutside = e.target === back; });
+        back.addEventListener("click", (e) => { if (pressedOutside && e.target === back) back.remove(); });
+        back.appendChild(menu);
+        document.body.appendChild(back);
+    };
     const endSearchHold = () => { clearTimeout(searchHoldTimer); searchHoldTimer = null; };
     jumpSearchBtn.addEventListener("pointerdown", () => {
         searchHoldFired = false;
@@ -2162,23 +2212,7 @@ if (jumpSearchBtn) {
             if (!anythingToClear()) return;
             searchHoldFired = true;
             try { navigator.vibrate?.(15); } catch (_) {}
-            const pill = document.getElementById("scraySearchPillInput");
-            if (pill) {
-                pill.value = "";
-                pill.blur();
-            }
-            // Tags, studios, scores, excludes and the search term, in one -
-            // the Clear all pill's action. It clears the search boxes itself
-            // through clearSearchPillFilter, which also positions the
-            // "Filter cleared" tooltip off the event target.
-            if (typeof window.scrayClearAllFilters === "function") {
-                window.scrayClearAllFilters({ target: jumpSearchBtn });
-            } else if (typeof window.clearSearchPillFilter === "function") {
-                window.clearSearchPillFilter({ target: jumpSearchBtn });
-            }
-            // The pill sizes itself on blur; nudge it so an emptied pill
-            // shrinks back to its stub.
-            pill?.dispatchEvent(new Event("blur"));
+            showClearMenu();
         }, SEARCH_HOLD_MS);
     });
     ["pointerup", "pointerleave", "pointercancel"].forEach(t => jumpSearchBtn.addEventListener(t, endSearchHold));

@@ -4,6 +4,15 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### picker 15.169 · native 15.247 — test: VLC fallback, basket mode, clear options
+<!-- 2026-12-21T22:42Z -->
+- **Asked:** (1) open VLC automatically when an MP4 won't play; (2) a basket filter mode, started by playing a video from the basket, shown as a 🧺 pill, where next and random only pick from the basket (with any tags / search also on); (3) holding the search button offers clear all, clear tags only or clear search only.
+- **Now (native only):** an MP4 / M4V / MOV / WEBM that the player refuses, after two-way and its chunked retry have also given up, opens in VLC by itself. A file with no index at all may fail in VLC too, and then says so.
+- **Now (both):** playing anything from the basket turns basket mode on. The pill bar gets a 🧺 Basket pill. Next, previous, X, Xn, XT, Xb and the basket random button pick only from basket files that the tags, search and other filters also leave. Tap the pill (or Clear all) to leave. The lists on screen are not filtered.
+- **Now (both):** holding the search button opens a menu: Clear all, Clear tags only, Clear search only. Tags only leaves the search term, the other filters and basket mode as they are.
+- **Note:** web-only, no IPA build needed. Checked with stubbed tests, not run on a device.
+- **Files:** `player.js`, `basket.js`, `randomiser.js`, `ui.js`, `style.css` in both (native under `assets/web/`); native also `assets/web/scray-twoway.js`; `VERSION`, `scray-changelog.md`.
+
 ### native 15.246 — test: FLS scrub percent on bar
 <!-- 2026-12-21T22:31Z -->
 - **Asked:** in FLS, move the % shown with the time stamp in the top left while scrubbing to the right end of the progress bar, mirroring the elapsed / remaining time on the left.

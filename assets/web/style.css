@@ -319,6 +319,7 @@ align-items: center;
 .floating-tag-clearall      { background-color: #f94144; color: white; font-weight: 600; }
 .floating-tag-exclude { background-color: #f94144; color: white; }
 .floating-tag-search { background-color: hsl(330, 100%, 84%); color: #333; }
+.floating-tag-basket { background-color: #8a5a2b; color: white; font-weight: 600; }
 
 /* The search pill's slot. inline-flex so the wrapper hugs the pill exactly.
    order + margin-left:auto are what put it on the right: the auto margin eats

@@ -2803,7 +2803,7 @@ clearPillsExceptSearch(container);
 if (window.scrayBasketOnly) {
    const basketPill = document.createElement("span");
    basketPill.className = "floating-tag-pill floating-tag-basket";
-   basketPill.textContent = "\ud83e\uddfa Basket";
+   basketPill.textContent = "\ud83e\uddfa";
    basketPill.title = "Playing from the basket only - click to stop";
    basketPill.addEventListener("click", () => window.scraySetBasketOnly(false));
    container.appendChild(basketPill);

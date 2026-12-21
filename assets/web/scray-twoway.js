@@ -902,7 +902,13 @@ console.log("scray-twoway.js loaded");
       if (noQ(failed) !== noQ(base)) return;
       if (isSource && t.nextElementSibling) return;        // another <source> still to try
       r.done = true;
-      doRescue(r).catch(err => log("rescue failed:", err && err.message));
+      doRescue(r)
+        .catch(err => log("rescue failed:", err && err.message))
+        .finally(() => {
+          r.over = true;
+          // Nothing took over: VLC, if this video is still the one (native 15.247).
+          if (rescue === r && !session) window.scrayVlcFallback?.(r.video);
+        });
     };
     media.addEventListener("error", r.h, true);
     rescue = r;
@@ -990,6 +996,7 @@ console.log("scray-twoway.js loaded");
       const f = window.showScoreConfirmation;
       if (typeof f === "function") { try { f("⚠️ This video is stuck streaming - ⬇ Download it to watch", "#b8860b"); } catch {} }
       d.stage = 99;   // said once
+      if (m.currentTime < 1) window.scrayVlcFallback?.(d.video);   // never started (native 15.247)
     }
   }
   async function plainRetry(d) {
@@ -1183,6 +1190,8 @@ console.log("scray-twoway.js loaded");
 
   window.scrayTwoWay = {
     prepare, attach, stop, cfg,
+    // Is the chunked retry still to have its say on this element?
+    retrying: (media) => !!rescue && rescue.media === media && !rescue.over,
     watch: (media, video) => { rescueWatch(media, video); statsWatch(media, video); dogWatch(media, video); },
     unwatch: () => { rescueUnwatch(); statsUnwatch(); dogUnwatch(); },
     toggleInfo,

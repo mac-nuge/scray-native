@@ -2274,6 +2274,8 @@ function computeBottomDock() {
 }
 
 function getVideoListByContext() {
+const basketOnly = window.scrayBasketModeList?.();   // basket mode overrides the context
+if (basketOnly) return basketOnly;
 if (currentListContext === 'random') return filteredVideosGlobal || [];
 if (currentListContext === 'main') return paginationState?.allVideos || [];
 if (currentListContext === 'basket') return basketVideos || [];
@@ -2337,10 +2339,41 @@ function scrayPlayingIndexIn(list) {
 }
 
 /**
+ * > and < in basket mode (scrayBasketModeList). False when the mode is off.
+ * From a file outside the list (filtered out, or not in the basket at all) it
+ * takes the next one after that file's place in the basket, else an end.
+ */
+function scrayStepBasketMode(step) {
+   const list = window.scrayBasketModeList?.();
+   if (!list) return false;
+   if (!list.length) { alert('Nothing in the basket matches the filters'); return true; }
+   const idOf = v => (v ? (v.oneDriveId ?? v.idFromAPI ?? null) : null);
+   const id = idOf(window.currentPlayingVideo);
+   const place = (of) => basketVideos.findIndex(v => idOf(v) === of);
+   let next;
+   const at = id == null ? -1 : list.findIndex(v => idOf(v) === id);
+   if (at >= 0) {
+       next = list[(at + step + list.length) % list.length];
+   } else {
+       const here = id == null ? -1 : place(id);
+       const ahead = step > 0 ? list : list.slice().reverse();
+       next = (here < 0 ? null : ahead.find(v => (place(idOf(v)) - here) * step > 0)) || ahead[0];
+   }
+   window.inlineVideoPlayer?.play(next, 'basket', place(idOf(next)));
+   if (window.innerWidth <= 1024) {
+       setTimeout(() => {
+           document.getElementById("inlineVideoContainer")?.scrollIntoView({ behavior: "smooth", block: "center" });
+       }, 300);
+   }
+   return true;
+}
+
+/**
 * Play next video in current list context
 * If nothing is playing, play first item from main list
 */
 function playNextInCurrentList() {
+   if (scrayStepBasketMode(1)) return;
    // If nothing is playing, play first item from main list
    if (currentListContext === null || currentVideoIndex === null) {
        console.log('No video currently playing - playing first item from main list');
@@ -2413,6 +2446,7 @@ function playNextInCurrentList() {
 * If nothing is playing, play first item from main list
 */
 function playPreviousInCurrentList() {
+   if (scrayStepBasketMode(-1)) return;
    // If nothing is playing, play first item from main list
    if (currentListContext === null || currentVideoIndex === null) {
        console.log('No video currently playing - playing first item from main list');
@@ -3497,6 +3531,7 @@ function scrayMpfsNavPlay(entry, startAt = null) {
 // several videos ahead can be preloaded, not just the next one.
 const MPFS_PRE_AHEAD = 3;      // ⚙️ how many videos ahead are kept preloaded (each is a hidden muted <video>)
 let mpfsRandomQueue = [];      // [{ video, ctx, idx }] - X's picks for the next up-swipes, in order
+window.scrayMpfsDropQueue = () => { mpfsRandomQueue = []; };
 
 /** The queue, less the video on screen and anything no longer in the filtered list (a filter may have changed). */
 function scrayMpfsQueueClean() {
@@ -3513,14 +3548,17 @@ function scrayMpfsQueueClean() {
 /** In order: the list entry `step` places on from the video playing, wrapping, as > walks it. */
 function scrayMpfsListTarget(step) {
     const ctx = currentListContext;
-    const list = ctx === null ? (paginationState?.allVideos || []) : getVideoListByContext();
+    const list = window.scrayBasketModeList?.()
+        || (ctx === null ? (paginationState?.allVideos || []) : getVideoListByContext());
     if (!Array.isArray(list) || !list.length) return null;
     if (ctx === null || currentVideoIndex === null) {
         const i0 = Math.max(0, step - 1) % list.length;
         return list[i0] ? { video: list[i0], ctx: 'main', idx: i0, kind: 'list' } : null;
     }
-    const walkFrom = (ctx === 'main' || ctx === 'bookmarks') ? scrayPlayingIndexIn(list) : currentVideoIndex;
+    const walkFrom = (window.scrayBasketOnly || ctx === 'main' || ctx === 'bookmarks') ? scrayPlayingIndexIn(list) : currentVideoIndex;
     const i = (((walkFrom + step) % list.length) + list.length) % list.length;
+    // Basket mode: played out of the basket, so it carries that context and index.
+    if (window.scrayBasketOnly && list[i]) return { video: list[i], ctx: 'basket', idx: basketVideos.indexOf(list[i]), kind: 'list' };
     return list[i] ? { video: list[i], ctx, idx: i, kind: 'list' } : null;
 }
 
@@ -9927,14 +9965,10 @@ window.plyrPlayer.on('error', () => {
         const v = window.currentPlayingVideo;
         const isLocal = v && (v.driveId === "local" || (v.accountKey || "").startsWith("local::"));
         const code = window.plyrPlayer?.media?.error?.code;
-        // native 15.77: a real file the decoder can't handle (an .mp4 / .mov /
-        // .webm with a codec iOS doesn't do) - hand it to VLC. Once per file.
-        if (code === 3 && v && window.scrayPlayInVlc && window.scrayVlcRetried !== v.oneDriveId) {
-            window.scrayVlcRetried = v.oneDriveId;
-            console.warn(`[player] decoder refused ${v.filename} - trying VLC`);
-            window.scrayPlayInVlc(v, null, false, () => {});
-            return;
-        }
+        // native 15.247: a video that won't play goes to VLC (scrayVlcFallback,
+        // which also covers the refusals that only show on the <source>). The
+        // not-found box is for what VLC can't take either.
+        if (/\.(mp4|m4v|mov|webm)$/i.test(v?.filename || '') && window.ScrayBridge?.vlcPlay) return;
         if (isLocal && code !== 3 && typeof window.showFileNotFoundError === 'function') {
             window.showFileNotFoundError(v);
         }
@@ -12035,6 +12069,7 @@ currentListContext = listContext;
 currentVideoIndex = index;
 }
 window.currentPlayingVideo = video; // Store for highlight updates
+if (listContext === 'basket') window.scraySetBasketOnly?.(true);
 window.scrayMarkPlayingRows?.(); // green row in the main list (render.js, 13.176)
 
 // (13.180: the temporary [BM DEBUG] diagnostic that read the WHOLE database on
@@ -12900,6 +12935,8 @@ window.plyrPlayer.source = {
 // set when ManagedMediaSource attaches. The stats box watches either path.
 if (scrayTwoWaySrc) window.scrayTwoWay.attach(window.plyrPlayer.media);
 window.scrayTwoWay?.watch(window.plyrPlayer.media, video);
+// After the two-way hooks, so its chunked retry gets the first go.
+scrayWatchForVlcFallback(window.plyrPlayer.media, video);
 
 // AVFoundation doesn't always self-report duration for locally-streamed
 // files via our custom scheme, so fetch it directly from the real file
@@ -13015,6 +13052,10 @@ if (window.fullscreenReloadActive && scrayMyPlayGen === window.scrayPlayGen) {
      errorMsg.includes('The play() request was interrupted') ||
      errorMsg.includes('request was interrupted');
  
+ // native 15.247: refused outright - the chunked retry or VLC has it from here.
+ if (playErr.name === 'NotSupportedError' && /\.(mp4|m4v|mov|webm)$/i.test(video.filename || '')
+     && (window.scrayTwoWay?.retrying(window.plyrPlayer.media) || window.scrayVlcFallback(video))) return;
+
  // ✅ ONLY show error overlay if NOT a benign error
  if (!isBenignError) {
      showVideoError(`Playback failed: ${errorMsg || 'Unknown error'}`, video);
@@ -13352,6 +13393,55 @@ window.scrayOpenCurrentInVlc = async function () {
         }
     });
 };
+
+// VLC as the fallback (native 15.247): an MP4 / M4V / MOV / WebM the web player
+// can't play opens in VLC by itself. Once per play. True if VLC has it.
+let scrayVlcFallbackGen = null;
+window.scrayVlcFallback = function (video) {
+    if (!video || window.currentPlayingVideo !== video) return false;
+    if (!/\.(mp4|m4v|mov|webm)$/i.test(video.filename || '') || !window.ScrayBridge?.vlcPlay) return false;
+    if (scrayVlcFallbackGen === window.scrayPlayGen) return true;
+    scrayVlcFallbackGen = window.scrayPlayGen;
+    const isLocal = video.driveId === 'local' || (video.accountKey || '').startsWith('local::');
+    const code = window.plyrPlayer?.media?.error?.code;
+    const startAt = Number(window.plyrPlayer?.currentTime) || window.scrayPendingStartAt || 0;
+    const session = (scrayWatchSession && scrayWatchSession.video?.filename === video.filename)
+        ? scrayWatchSession : null;
+    console.warn(`[player] ${video.filename} won't play here - opening VLC`);
+    window.scrayTwoWay?.unwatch();          // no more retries behind VLC
+    window.endFullscreenReload?.();
+    const failed = () => {
+        if (isLocal && code !== 3) showFileNotFoundError(video);
+        else showVideoError('This video could not be played, here or in VLC', video);
+    };
+    window.scrayPlayInVlc(video, startAt, !!session?.noCount, failed, {
+        viewCounted: !!session?.viewCounted,
+        onClose: (res) => {
+            window.inlineVideoPlayer?.stop?.();
+            // VLC never got a length: a phone file that has most likely gone.
+            if (isLocal && code !== 3 && !(Number(res.duration) > 0)) showFileNotFoundError(video);
+        }
+    });
+    return true;
+};
+
+// A refused load shows as 'error' on the <source> (it doesn't bubble, hence
+// capture) or on the element itself.
+function scrayWatchForVlcFallback(media, video) {
+    if (!media || !video) return;
+    const bare = (u) => String(u || '').split('?')[0];
+    const address = video.downloadUrl;
+    media.addEventListener('error', (e) => {
+        const t = e.target;
+        const isSource = t && t.tagName === 'SOURCE';
+        if (isSource && t.nextElementSibling) return;                  // another <source> still to try
+        const failed = isSource ? t.src : (media.currentSrc || media.getAttribute('src'));
+        if (!media.isConnected || bare(failed) !== bare(address)) return;
+        // Two-way or its chunked retry is still on it.
+        if (window.scrayTwoWay?.active || window.scrayTwoWay?.retrying(media)) return;
+        window.scrayVlcFallback(video);
+    }, true);
+}
 
 window.showFileNotFoundError = showFileNotFoundError;
 window.playNextInCurrentList = playNextInCurrentList;

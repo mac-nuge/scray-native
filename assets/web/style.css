@@ -1965,6 +1965,7 @@ body.manual-rotate-landscape .plyr-random-video,
 body.manual-rotate-landscape .plyr-history-sequence,
 body.manual-rotate-landscape .plyr-play-next,
 body.manual-rotate-landscape .plyr-basket-quick,
+body.manual-rotate-landscape .plyr-vlc-quick,
 body.manual-rotate-landscape .plyr-bookmark-quick,
 body.landscape-fullscreen .plyr__controls .plyr__control,
 body.landscape-fullscreen .plyr-stop,
@@ -1975,6 +1976,7 @@ body.landscape-fullscreen .plyr-random-video,
 body.landscape-fullscreen .plyr-history-sequence,
 body.landscape-fullscreen .plyr-play-next,
 body.landscape-fullscreen .plyr-basket-quick,
+body.landscape-fullscreen .plyr-vlc-quick,
 body.landscape-fullscreen .plyr-bookmark-quick {
 min-width: 32px !important;
 min-height: 32px !important;
@@ -3194,6 +3196,7 @@ user-select: none !important;
 .plyr-history-sequence,
 .plyr-play-next,
 .plyr-basket-quick,
+.plyr-vlc-quick,
 .plyr-bookmark-quick {
 min-width: 40px !important;
 min-height: 50px !important;
@@ -3208,6 +3211,7 @@ color: #fff;
 .plyr-history-sequence:hover,
 .plyr-play-next:hover,
 .plyr-basket-quick:hover,
+.plyr-vlc-quick:hover,
 .plyr-bookmark-quick:hover {
 background: rgba(255, 255, 255, 0.2) !important;
 }
@@ -3216,6 +3220,7 @@ background: rgba(255, 255, 255, 0.2) !important;
 .plyr-history-sequence:active,
 .plyr-play-next:active,
 .plyr-basket-quick:active,
+.plyr-vlc-quick:active,
 .plyr-bookmark-quick:active {
 background: rgba(255, 255, 255, 0.3) !important;
 }
@@ -3268,6 +3273,7 @@ body.landscape-fullscreen .plyr-random-bookmark {
 .plyr-history-sequence,
 .plyr-play-next,
 .plyr-basket-quick,
+    .plyr-vlc-quick,
 .plyr-bookmark-quick {
     display: none !important;
 }

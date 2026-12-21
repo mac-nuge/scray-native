@@ -59,6 +59,7 @@ browser and the native app keep their own layouts.
     { k: 'next',       face: '>',  name: 'Play next in list',         sel: '.plyr-play-next' },
     { k: 'nextBm',     face: 'M>', name: 'Next bookmark',             sel: '.plyr-basket-quick' },
     { k: 'bookmark',   face: 'BM', name: 'Add bookmark',              sel: '.plyr-bookmark-quick' },
+    { k: 'vlc',        face: 'VLC', name: 'Play in VLC',             sel: '.plyr-vlc-quick' },
     { k: 'fullscreen', face: '⤢',  name: 'Fullscreen on / off',       sel: '[data-plyr="fullscreen"]' },
     { k: 'mute',       face: '🔇', name: 'Mute',                      sel: '[data-plyr="mute"]', also: '.plyr__volume' },
     { k: 'more',       face: '...', name: 'Overflow menu button',     sel: '.plyr-more', barOnly: true },

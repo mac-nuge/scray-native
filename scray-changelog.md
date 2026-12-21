@@ -4,6 +4,13 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### native 15.246 — test: FLS scrub percent on bar
+<!-- 2026-12-21T22:31Z -->
+- **Asked:** in FLS, move the % shown with the time stamp in the top left while scrubbing to the right end of the progress bar, mirroring the elapsed / remaining time on the left.
+- **Now:** while scrubbing in FLS the top left shows just the time, and the % sits above the right end of the bar, in the same style as the elapsed / remaining time. It shows and fades with the top-left readout. MPB and MPFS are unchanged.
+- **Note:** web-only, no IPA build needed. Native only. Not run on a device yet.
+- **Files:** native `assets/web/player.js`, `assets/web/style.css`, `assets/web/VERSION`, `scray-changelog.md`.
+
 ### native 15.245 — test: VLC button on player
 <!-- 2026-12-21T22:30Z -->
 - **Asked:** an option to play any video in the VLC player, not just the formats iOS can't play, on the video player buttons.

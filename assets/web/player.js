@@ -4076,16 +4076,13 @@ function scrayScrubStamp(t) {
     return `${time} \u00b7 ${pct}%`;
 }
 
-// Up while the scrub readout is: each move of the finger restarts the timer.
+// native 15.255: it stays up, like the timestamp. Scrubs paint it here,
+// updatePermanentProgressBar keeps it current the rest of the time.
 // False if there is no bar to put it on, and the % stays with the time.
-let scrayBarPctTimer = null;
 function scrayShowBarPct(pct) {
     const el = document.querySelector('.permanent-progress-pct');
     if (!el) return false;
     el.textContent = `${pct}%`;
-    el.classList.add('is-on');
-    clearTimeout(scrayBarPctTimer);
-    scrayBarPctTimer = setTimeout(() => el.classList.remove('is-on'), 500);
     return true;
 }
 
@@ -8935,6 +8932,7 @@ const filled = document.querySelector('.permanent-progress-filled');
 const timestamp = document.querySelector('.permanent-progress-timestamp');
 
 if (filled) filled.style.width = `${percent}%`;
+scrayShowBarPct(Math.max(0, Math.min(100, Math.floor(percent))));
 if (timestamp) {
     // Show elapsed / remaining instead of elapsed / total
     timestamp.textContent = `${formatDuration(current * 1000)} / ${formatDuration(remaining * 1000)}`;
@@ -13258,6 +13256,7 @@ try {
   const progressTimestamp = document.querySelector('.permanent-progress-timestamp');
   if (progressFilled) progressFilled.style.width = '0%';
   if (progressTimestamp) progressTimestamp.textContent = '0:00 / 0:00';
+  scrayShowBarPct(0);
 
   // ✅ Strip bookmark markers off the bar. currentPlayingVideo is already
   // null above, so renderBookmarkMarkers() clears and then draws nothing;

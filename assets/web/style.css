@@ -322,9 +322,9 @@ align-items: center;
 .floating-tag-basket { background-color: #8a5a2b; color: white; font-weight: 600; }
 .floating-tag-misc { background-color: #c2255c; color: white; }
 /* native 15.253: Check MP4s verdicts on a filename. Fake = the non-mp4 red (it
-   isn't really an MP4); smearing = amber. !important beats the inline colour. */
+   isn't really an MP4); smearing = dark purple (15.254). !important beats the inline colour. */
 .scray-fake-mp4 { color: #be7b7b !important; }
-.scray-smear-mp4 { color: #c98a00 !important; }
+.scray-smear-mp4 { color: #5b2c91 !important; }
 
 /* The search pill's slot. inline-flex so the wrapper hugs the pill exactly.
    order + margin-left:auto are what put it on the right: the auto margin eats

@@ -539,6 +539,7 @@ const appendFilename = (bracket) => {
   // they go inside the wrapper and take that colour with the rest.
   const isNonMp4 = video.filename.split('.').pop().toLowerCase() !== 'mp4';
   wrapper.style.color = isNonMp4 ? '#be7b7bff' : '#333';
+  window.scrayMarkPlayFlag?.(wrapper, video);   // native 15.253: fake / smearing MP4
   if (bracket) wrapper.appendChild(document.createTextNode('['));
   while (filenameFragment.firstChild) {
     wrapper.appendChild(filenameFragment.firstChild);

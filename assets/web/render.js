@@ -783,6 +783,7 @@ function scrayBuildListRow(video, index, cfg) {
   // is the filename itself, and it is there to be read and copied.
   if (window.scrayMountBookmarkDiamond) window.scrayMountBookmarkDiamond(file, video);
   if (filename.split('.').pop().toLowerCase() !== 'mp4') file.classList.add('lc-non-mp4');
+  window.scrayMarkPlayFlag?.(file, video);
   // Italic for a file that streams from Hetzner (native 15.10, as picker
   // 14.36/14.38): a linked group goes italic when ANY of its copies is there.
   if (scrayRowIsHetzner(video) || (variants && variants.some(scrayRowIsHetzner))) file.classList.add('lc-hetzner');
@@ -991,6 +992,7 @@ function ensureListRowDetail(li) {
   const fname = document.createElement('span');
   fname.className = 'lc-d-filename';
   if ((video.filename || '').split('.').pop().toLowerCase() !== 'mp4') fname.classList.add('lc-non-mp4');
+  window.scrayMarkPlayFlag?.(fname, video);
   if (scrayRowIsHetzner(video)) fname.classList.add('lc-hetzner');
   if (window.scrayIsOffline && window.scrayIsOffline(video)) fname.classList.add('scray-offline-title');
   fname.appendChild(createClickableFilename(video.filename));

@@ -12935,6 +12935,8 @@ window.plyrPlayer.source = {
 // set when ManagedMediaSource attaches. The stats box watches either path.
 if (scrayTwoWaySrc) window.scrayTwoWay.attach(window.plyrPlayer.media);
 window.scrayTwoWay?.watch(window.plyrPlayer.media, video);
+// Stops part-way: keep the place (picker 15.171 / native 15.249).
+scrayWatchForMidPlayError(window.plyrPlayer.media, video);
 // After the two-way hooks, so its chunked retry gets the first go.
 scrayWatchForVlcFallback(window.plyrPlayer.media, video);
 
@@ -13397,14 +13399,14 @@ window.scrayOpenCurrentInVlc = async function () {
 // VLC as the fallback (native 15.247): an MP4 / M4V / MOV / WebM the web player
 // can't play opens in VLC by itself. Once per play. True if VLC has it.
 let scrayVlcFallbackGen = null;
-window.scrayVlcFallback = function (video) {
+window.scrayVlcFallback = function (video, at) {
     if (!video || window.currentPlayingVideo !== video) return false;
     if (!/\.(mp4|m4v|mov|webm)$/i.test(video.filename || '') || !window.ScrayBridge?.vlcPlay) return false;
     if (scrayVlcFallbackGen === window.scrayPlayGen) return true;
     scrayVlcFallbackGen = window.scrayPlayGen;
     const isLocal = video.driveId === 'local' || (video.accountKey || '').startsWith('local::');
     const code = window.plyrPlayer?.media?.error?.code;
-    const startAt = Number(window.plyrPlayer?.currentTime) || window.scrayPendingStartAt || 0;
+    const startAt = at || Number(window.plyrPlayer?.currentTime) || window.scrayPendingStartAt || 0;
     const session = (scrayWatchSession && scrayWatchSession.video?.filename === video.filename)
         ? scrayWatchSession : null;
     console.warn(`[player] ${video.filename} won't play here - opening VLC`);
@@ -13437,9 +13439,57 @@ function scrayWatchForVlcFallback(media, video) {
         if (isSource && t.nextElementSibling) return;                  // another <source> still to try
         const failed = isSource ? t.src : (media.currentSrc || media.getAttribute('src'));
         if (!media.isConnected || bare(failed) !== bare(address)) return;
+        if (media.scrayLastAt > 1) return;                             // stopped part-way, handled above
         // Two-way or its chunked retry is still on it.
         if (window.scrayTwoWay?.active || window.scrayTwoWay?.retrying(media)) return;
         window.scrayVlcFallback(video);
+    }, true);
+}
+
+// A video that stops part-way with an error (picker 15.171 / native 15.249):
+// keep the place and carry on, instead of the player going black at 0:00.
+// Where there's VLC it takes over from that spot. Otherwise, and for a dropped
+// link (code 2), the same file is loaded again there - a little further on if
+// it was the picture that broke - three times at most.
+// media.scrayLastAt > 1 is what tells the start-up retries to leave it alone.
+function scrayWatchForMidPlayError(media, video) {
+    if (!media || !video) return;
+    let tries = 0, busy = false;
+    const note = () => { if (!media.error && media.currentTime > 0) media.scrayLastAt = media.currentTime; };
+    media.addEventListener('timeupdate', note);
+    media.addEventListener('seeking', note);
+    media.addEventListener('error', async (e) => {
+        const t = e.target;
+        if (t && t.tagName === 'SOURCE' && t.nextElementSibling) return;   // another <source> still to try
+        const at = media.scrayLastAt || 0;
+        const code = media.error?.code || 0;
+        if (busy || at <= 1 || code === 1 || !media.isConnected || window.currentPlayingVideo !== video) return;
+        if (window.scrayTwoWay?.active) return;   // it falls back to the plain copy at the same spot itself
+        console.warn(`[player] ${video.filename} stopped at ${at.toFixed(1)} s (media error ${code})`);
+        if (code !== 2 && window.scrayVlcFallback?.(video, at)) return;
+        if (++tries > 3) {
+            showVideoError(`Playback stopped at ${Math.floor(at / 60)}:${String(Math.floor(at % 60)).padStart(2, '0')} and could not carry on`, video);
+            return;
+        }
+        busy = true;
+        const to = code === 2 ? at : at + 2 * tries;
+        let url = video.downloadUrl;
+        const isLocal = video.driveId === 'local' || (video.accountKey || '').startsWith('local::');
+        if (!isLocal) {
+            try { url = (await refreshVideoBeforeUse(video))?.downloadUrl || url; }
+            catch (err) { console.warn('[player] link not refreshed:', err && err.message); }
+        }
+        busy = false;
+        if (!url || !media.isConnected || window.currentPlayingVideo !== video) return;
+        media.addEventListener('loadedmetadata', () => {
+            try { media.currentTime = to; } catch {}
+            media.play().catch(() => {});
+        }, { once: true });
+        media.scrayLastAt = to;
+        while (media.firstChild) media.removeChild(media.firstChild);
+        if (media.srcObject) media.srcObject = null;
+        media.src = url;
+        media.load();
     }, true);
 }
 

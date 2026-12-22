@@ -4,6 +4,15 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### browse 15.670 / native 15.251 — test: filter button with misc filters
+<!-- 2026-12-22T13:31Z -->
+- **Asked:** in the native app, replace the BM filter button (there is already a BM corner button) with a solid funnel that opens a modal of misc filters: basket only, recently added (last n days), fake MP4, smearing MP4. Shown as pills, several at once, with Additive / Intersect.
+- **Native:** `scray-filters.js` (new). Basket only is the existing basket mode, so it narrows what > and X play, not the list. The other three are filter terms: Additive keeps a file matching any selected term (tags and studios included), Intersect one matching all of them.
+- **Fake and smearing:** the Check MP4s verdicts (`notmp4`, `keyframes`), so unchecked files never show. Smearing is the open-GOP risk marker, not proof a file smears. Fake and smearing with Intersect is always empty (a file has one verdict).
+- **Recently added:** first seen in the catalogue; for a phone file not in the catalogue, first seen by the phone.
+- **browse:** `api.php` gains `filter_flags` (read only, allowed for a device key).
+- **Picker:** unchanged (asked for native only).
+
 ### picker 15.172 · native 15.250 — test: convert many starts at 100 and deletes
 <!-- 2026-12-22T02:46Z -->
 - **Asked:** the bulk Convert to MP4 form in the apps should start at 100% too, matching the single form.

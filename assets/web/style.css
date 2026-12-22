@@ -320,6 +320,7 @@ align-items: center;
 .floating-tag-exclude { background-color: #f94144; color: white; }
 .floating-tag-search { background-color: hsl(330, 100%, 84%); color: #333; }
 .floating-tag-basket { background-color: #8a5a2b; color: white; font-weight: 600; }
+.floating-tag-misc { background-color: #c2255c; color: white; }
 
 /* The search pill's slot. inline-flex so the wrapper hugs the pill exactly.
    order + margin-left:auto are what put it on the right: the auto margin eats
@@ -8700,3 +8701,15 @@ body.portrait-fullscreen:not(.manual-rotate-landscape) #plyr-loading-overlay,
 body.scray-no-loading-card #plyr-loading-overlay {
 display: none !important;
 }
+
+/* More filters modal (native 15.251, scray-filters.js) */
+.misc-filter-content { max-width: 360px; color: #333; }
+.misc-filter-row { display: flex; align-items: center; gap: 8px; padding: 9px 0; font-size: 0.95rem; }
+.misc-filter-row input[type="checkbox"] { width: 20px; height: 20px; flex: 0 0 auto; margin: 0; }
+.misc-filter-row .misc-filter-days { width: 64px; margin: 0; padding: 4px 6px; font-size: 16px; }
+.misc-filter-note { font-size: 0.75rem; opacity: 0.7; margin: 8px 0; }
+.misc-filter-error { color: #c00; font-size: 0.8rem; margin: 0 0 8px; }
+.misc-filter-error:empty { display: none; }
+.misc-filter-buttons { display: flex; gap: 8px; }
+.misc-filter-buttons button { flex: 1; margin: 0; padding: 10px; border: none; border-radius: 4px; color: white; background: #6c757d; }
+.misc-filter-buttons .misc-filter-apply { background: #007bff; }

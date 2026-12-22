@@ -896,6 +896,7 @@ console.log("scray-twoway.js loaded");
     r.h = (e) => {
       if (r.done || rescue !== r) return;
       if (session) return;
+      if (media.scrayLastAt > 1) return;   // stopped part-way: player.js keeps the place
       const t = e && e.target;
       const isSource = !!(t && t.tagName === "SOURCE");
       const failed = isSource ? t.src : media.currentSrc || media.getAttribute("src");

@@ -4,6 +4,14 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### picker 15.171 · native 15.249 — test: keep place after playback crash
+<!-- 2026-12-22T02:15Z -->
+- **Asked:** some older MP4s crash in the native player when skipping: black player, back to 0:00. They play in VLC.
+- **Cause:** an error part-way through set off the retry meant for files that never start (the chunked loader on box files), which begins at 0:00. The sample file marks 168 keyframes and only the first is an IDR, which is the likely reason iOS fails on a skip (not proven on a device).
+- **Now:** an error after playback has started keeps the place. Native opens VLC there. Picker, and a dropped link in either, reloads the file at that spot (2 s further on for a decode error), three times at most.
+- **Note:** web-only, no IPA build needed. Smearing is unchanged; Convert to MP4 re-encodes it away. Checked with stubbed tests, not run on a device.
+- **Files:** `player.js`, `scray-twoway.js`, `VERSION`, `scray-changelog.md` in both (native under `assets/web/`).
+
 ### picker 15.170 · native 15.248 — test: basket pill emoji only
 <!-- 2026-12-21T22:45Z -->
 - **Asked:** change the basket tag to just the emoji, without the word Basket.

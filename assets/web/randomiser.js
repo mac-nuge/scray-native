@@ -1028,6 +1028,7 @@ window.scrayClearAllFilters = function (ev, opts = {}) {
    if (window.scrayNoteKeywordFilter) window.scrayNoteKeywordFilter.clear();
    if (window.scrayStudioParentFilter) window.scrayStudioParentFilter.clear();
    window.scrayNoteKeywordIntersect = false;
+   if (!opts.tagsOnly) window.scrayMisc?.clear();
 
    // Cleared through jQuery so each select's own change handler runs and the
    // cascade re-widens the option lists. Every one of these fires a filter
@@ -1274,7 +1275,8 @@ function scrayTotalFilterTerms() {
        const s = scrayFacetSet(k);
        return n + (s ? s.size : 0);
    }, 0) + ((window.scrayNoteKeywordFilter && window.scrayNoteKeywordFilter.size) || 0)
-     + ((window.scrayStudioParentFilter && window.scrayStudioParentFilter.size) || 0);
+     + ((window.scrayStudioParentFilter && window.scrayStudioParentFilter.size) || 0)
+     + (window.scrayMisc ? window.scrayMisc.count() : 0);
 }
 window.scrayTotalFilterTerms = scrayTotalFilterTerms;
 
@@ -2922,6 +2924,9 @@ window.SCRAY_FACET_CLASSES.forEach(kind => {
    });
 });
 
+// More filters' pills (native 15.251).
+window.scrayMisc?.addPills(container);
+
 // The intersect switch, mirrored out of the cloud modal so it can be flipped
 // without opening one. Hidden below two terms: with nothing or one thing
 // selected ANY and ALL return the same rows, so the pill would be advertising
@@ -3607,7 +3612,11 @@ const networkPicks = window.scrayStudioParentFilter && window.scrayStudioParentF
    ? Array.from(window.scrayStudioParentFilter).map(v => String(v).trim().toLowerCase())
    : [];
 
-if (includeAll.length > 0 || facetPicks.length > 0 || networkPicks.length > 0) {
+// More filters (native 15.251, scray-filters.js): recently added, fake and
+// smearing MP4 - one term each, so Additive / Intersect spans them too.
+const miscTests = window.scrayMisc ? window.scrayMisc.tests() : [];
+
+if (includeAll.length > 0 || facetPicks.length > 0 || networkPicks.length > 0 || miscTests.length > 0) {
    const intersect = !!window.scrayTagIntersect;
    videos = videos.filter(rec => {
        const tags    = Array.isArray(rec.tags) ? rec.tags : [];
@@ -3646,6 +3655,8 @@ if (includeAll.length > 0 || facetPicks.length > 0 || networkPicks.length > 0) {
                list.forEach(val => { if (have.includes(val)) facetHits++; });
            });
        }
+
+       miscTests.forEach(test => { facetTotal++; if (test(rec)) facetHits++; });
 
        return intersect
            ? (tagHits === includeAll.length && facetHits === facetTotal)
@@ -4071,6 +4082,7 @@ if (typeof window.syncFullscreenFilterPill === 'function') {
 async function clearAllFilters() {
 window.skipSearchScroll = true;
 window.scraySetBasketOnly?.(false);
+window.scrayMisc?.clear();
 
 // ✅ Stop video player first
 if (window.inlineVideoPlayer) {

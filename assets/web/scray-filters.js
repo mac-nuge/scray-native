@@ -6,31 +6,45 @@
 // filter terms like a tag or a studio: they show as pills, and Additive /
 // Intersect spans them (getFilteredVideos, randomiser.js).
 //
-// What they match comes from api.php's filter_flags (browse 15.670): the
-// Check MP4s verdicts (notmp4 = fake, keyframes = smearing) and the videos
-// first seen in the catalogue within n days. A phone file that isn't in the
-// catalogue is dated by when this phone first saw it. The answer is kept, so
-// the filters still work offline with what was last read.
+// Recently added is by the created date the phone already holds - the same one
+// the Created sort uses - so it needs no server (native 15.252).
+//
+// Fake and smearing come from api.php's filter_flags (browse 15.670): the
+// Check MP4s verdicts notmp4 and keyframes. The last answer is kept and used at
+// once; a newer one is read in the background when the modal opens.
 // =========================================
 (function scrayMiscFilters() {
   const CACHE_KEY = 'scray.filters.flags';
-  const DAYS_KEY = 'scray.filters.days';
+  const DAY_CHOICES = [1, 2, 3, 5, 7, 10, 14, 21, 30, 60, 90, 180, 365];   // ⚙️ the dropdown
   const st = { fake: false, smear: false, days: 0 };   // days 0 = recently added off
-  let flags = { fake: new Set(), smear: new Set(), recent: new Set(), days: 0 };
+  let flags = { fake: new Set(), smear: new Set() };
+  let loading = null;   // the read under way
+  const dayText = (n) => `Last ${n} day${n === 1 ? '' : 's'}`;
 
   const read = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
   const write = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 
-  function adopt(j) {
-    flags = { fake: new Set(j.notmp4 || []), smear: new Set(j.keyframes || []),
-              recent: new Set(j.recent || []), days: +j.days || 0 };
-  }
+  function adopt(j) { flags = { fake: new Set(j.notmp4 || []), smear: new Set(j.keyframes || []) }; }
   try { adopt(JSON.parse(read(CACHE_KEY) || '{}')); } catch {}
 
-  async function load(days) {
-    const j = await window.scrayApiCall('filter_flags', { params: { days } });
-    adopt(j);
-    write(CACHE_KEY, JSON.stringify({ notmp4: j.notmp4, keyframes: j.keyframes, recent: j.recent, days: j.days }));
+  /** Read the lists again; repaints only when a filter that is on would change. */
+  function load() {
+    if (loading) return loading;
+    loading = (async () => {
+      const j = await window.scrayApiCall('filter_flags');
+      const next = JSON.stringify({ notmp4: j.notmp4 || [], keyframes: j.keyframes || [] });
+      if (next === read(CACHE_KEY)) return;
+      adopt(j);
+      write(CACHE_KEY, next);
+      if (st.fake || st.smear) refresh();
+    })().finally(() => { loading = null; });
+    return loading;
+  }
+
+  function refresh() {
+    syncButton();
+    window.skipPanelAutoOpen = true;
+    window.scrayRefreshFilters();
   }
 
   const keyOf = (v) => v.videoKey || (v.filename ? window.scrayVideoKey(v.filename) : '');
@@ -43,7 +57,7 @@
     if (st.smear) out.push(v => flags.smear.has(keyOf(v)));
     if (st.days) {
       const cut = Date.now() - st.days * 86400000;
-      out.push(v => v.inCatalogue === false ? Date.parse(v.first_seen) >= cut : flags.recent.has(keyOf(v)));
+      out.push(v => !!v.createdDateTime && new Date(v.createdDateTime).getTime() >= cut);
     }
     return out;
   }
@@ -63,10 +77,10 @@
       p.className = 'floating-tag-pill floating-tag-misc';
       p.textContent = text;
       p.title = 'Click to remove this filter';
-      p.addEventListener('click', () => { off(); syncButton(); window.scrayRefreshFilters(); });
+      p.addEventListener('click', () => { off(); refresh(); });
       container.appendChild(p);
     };
-    if (st.days) add(`\u{1F552} Last ${st.days} day${st.days === 1 ? '' : 's'}`, () => { st.days = 0; });
+    if (st.days) add(`\u{1F552} ${dayText(st.days)}`, () => { st.days = 0; });
     if (st.fake) add('Fake MP4', () => { st.fake = false; });
     if (st.smear) add('Smearing MP4', () => { st.smear = false; });
   }
@@ -77,72 +91,59 @@
     syncButton();
   }
 
+  // Every control applies as it is changed (native 15.252).
   function open() {
     document.getElementById('miscFilterOverlay')?.remove();
     const basketCount = typeof basketVideos !== 'undefined' ? basketVideos.length : 0;
-    const days = st.days || +read(DAYS_KEY) || 7;
     const overlay = document.createElement('div');
     overlay.className = 'tag-selection-overlay';
     overlay.id = 'miscFilterOverlay';
     overlay.innerHTML = `
       <div class="tag-selection-content misc-filter-content">
+        <button type="button" class="misc-filter-close" aria-label="Close">\u2715</button>
         <h3>Filters</h3>
         <label class="misc-filter-row"><input type="checkbox" data-f="basket"> <span>\u{1F9FA} Basket only${basketCount ? ` (${basketCount})` : ' (basket is empty)'}</span></label>
-        <label class="misc-filter-row"><input type="checkbox" data-f="recent"> <span>\u{1F552} Recently added: last</span>
-          <input type="number" class="misc-filter-days" min="1" max="3650" inputmode="numeric" value="${days}"> <span>days</span></label>
+        <div class="misc-filter-row"><span>\u{1F552} Recently added</span>
+          <select class="misc-filter-days" aria-label="Recently added"><option value="0">Off</option>${DAY_CHOICES.map(n => `<option value="${n}">${dayText(n)}</option>`).join('')}</select></div>
         <label class="misc-filter-row"><input type="checkbox" data-f="fake"> <span>Fake MP4</span></label>
         <label class="misc-filter-row"><input type="checkbox" data-f="smear"> <span>Smearing MP4</span></label>
         <p class="misc-filter-note">Fake and smearing only find files that Check MP4s has checked.</p>
-        <p class="misc-filter-error"></p>
-        <div class="misc-filter-buttons">
-          <button type="button" class="misc-filter-cancel">Cancel</button>
-          <button type="button" class="misc-filter-apply">Apply</button>
-        </div>
+        <p class="misc-filter-status"></p>
       </div>`;
     const box = (f) => overlay.querySelector(`input[data-f="${f}"]`);
-    const daysInput = overlay.querySelector('.misc-filter-days');
+    const days = overlay.querySelector('.misc-filter-days');
+    const status = overlay.querySelector('.misc-filter-status');
     box('basket').checked = !!window.scrayBasketOnly;
     box('basket').disabled = !basketCount;
-    box('recent').checked = !!st.days;
     box('fake').checked = st.fake;
     box('smear').checked = st.smear;
-    daysInput.addEventListener('input', () => { box('recent').checked = !!daysInput.value; });
+    days.value = String(st.days);
+
+    // Only the first ever read has nothing kept to go on.
+    const readLists = async () => {
+      if (!read(CACHE_KEY)) status.textContent = 'Reading the fake and smearing lists…';
+      try { await load(); status.textContent = ''; }
+      catch (err) {
+        status.textContent = read(CACHE_KEY) ? ''
+          : `Couldn't read the fake and smearing lists: ${err.message}`;
+      }
+    };
+    readLists();
+
+    box('basket').addEventListener('change', (e) => { window.scraySetBasketOnly?.(e.target.checked); syncButton(); });
+    days.addEventListener('change', () => { st.days = +days.value || 0; refresh(); });
+    const flag = (f) => box(f).addEventListener('change', (e) => {
+      st[f] = e.target.checked;
+      refresh();
+      if (st[f] && !read(CACHE_KEY)) readLists();
+    });
+    flag('fake');
+    flag('smear');
 
     const close = () => overlay.remove();
     overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
-    overlay.querySelector('.misc-filter-cancel').addEventListener('click', close);
+    overlay.querySelector('.misc-filter-close').addEventListener('click', close);
     window.scrayEscapeWhileOpen?.(overlay, (e) => { if (e.key === 'Escape') close(); });
-
-    const applyBtn = overlay.querySelector('.misc-filter-apply');
-    applyBtn.addEventListener('click', async () => {
-      const error = overlay.querySelector('.misc-filter-error');
-      const n = box('recent').checked ? Math.min(3650, Math.max(0, Math.floor(+daysInput.value || 0))) : 0;
-      const fake = box('fake').checked, smear = box('smear').checked;
-      if (box('recent').checked && !n) { error.textContent = 'Enter a number of days.'; return; }
-      if (n) write(DAYS_KEY, String(n));
-      if (fake || smear || n) {
-        applyBtn.disabled = true;
-        applyBtn.textContent = 'Reading…';
-        try {
-          await load(n);
-        } catch (err) {
-          // Offline: what was last read will do, if it covers what's asked.
-          if (!read(CACHE_KEY) || (n && flags.days !== n)) {
-            error.textContent = `Couldn't read the filter lists: ${err.message}`;
-            applyBtn.disabled = false;
-            applyBtn.textContent = 'Apply';
-            return;
-          }
-        }
-        if (!overlay.isConnected) return;   // cancelled while reading
-      }
-      st.fake = fake; st.smear = smear; st.days = n;
-      window.scraySetBasketOnly?.(box('basket').checked);
-      close();
-      syncButton();
-      window.skipSearchScroll = true;
-      window.scrayRefreshFilters();
-    });
     document.body.appendChild(overlay);
   }
 

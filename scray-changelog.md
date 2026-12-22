@@ -4,6 +4,15 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### native 15.252 — test: filters apply instantly
+<!-- 2026-12-22T13:41Z -->
+- **Reported (15.251):** typing the number of days made the unit blink; Apply sat on Reading; Cancel and Apply not wanted. Mac also expected recently added to go by created.
+- **Recently added:** now by the created date, the one the Created sort uses, not when the catalogue first saw the file. The phone already holds it, so there is nothing to wait for. A dropdown (Off, 1 day to 365) replaces the number box, so nothing is typed. The cause of the blink itself was not traced.
+- **Applies at once:** each tick or choice filters straight away; a cross or a tap outside closes.
+- **Fake and smearing:** the last lists read are used at once and read again in the background when the modal opens. Only the very first read has to be waited for.
+- **Note:** `filter_flags` still takes `days` (browse 15.670); nothing asks for it now.
+- **Files:** `scray-filters.js`, `style.css`.
+
 ### browse 15.670 / native 15.251 — test: filter button with misc filters
 <!-- 2026-12-22T13:31Z -->
 - **Asked:** in the native app, replace the BM filter button (there is already a BM corner button) with a solid funnel that opens a modal of misc filters: basket only, recently added (last n days), fake MP4, smearing MP4. Shown as pills, several at once, with Additive / Intersect.

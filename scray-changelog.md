@@ -4,6 +4,13 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### native 15.255 — test: FLS scrub percent stays showing
+<!-- 2026-12-22T14:50Z -->
+- **Asked:** in FLS, keep the % above the progress bar showing rather than hiding it.
+- **Now:** it stays at the right end of the bar, like the elapsed / remaining time on the left, and follows playback. It used to fade half a second after a scrub. MPB and MPFS are unchanged.
+- **Note:** web-only, no IPA build needed. Native only.
+- **Files:** `assets/web/player.js`, `assets/web/style.css`, `assets/web/VERSION`, `scray-changelog.md`.
+
 ### browse 15.675 / native 15.254 — test: smearing mp4 names purple
 <!-- 2026-12-22T14:32Z -->
 - **Asked:** smearing MP4 names in dark purple instead of amber.

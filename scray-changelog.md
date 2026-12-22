@@ -4,6 +4,13 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### native 15.253 — test: colour fake and smearing mp4 names
+<!-- 2026-12-22T14:02Z -->
+- **Asked:** show a fake MP4 the way a .wmv is shown, and a smearing MP4 differently from both.
+- **Now:** in the lists and open rows, a fake MP4's name is the muted red of a non-MP4; a smearing one is amber. The verdicts are read at start and on coming back to the app, so newly checked files colour without opening the filter modal.
+- **Picker:** unchanged (asked for native only).
+- **Files:** `assets/web/scray-filters.js`, `ui.js`, `render.js`, `style.css`, `VERSION`, `scray-changelog.md`.
+
 ### native 15.252 — test: filters apply instantly
 <!-- 2026-12-22T13:41Z -->
 - **Reported (15.251):** typing the number of days made the unit blink; Apply sat on Reading; Cancel and Apply not wanted. Mac also expected recently added to go by created.

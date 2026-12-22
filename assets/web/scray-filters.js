@@ -36,6 +36,7 @@
       if (next === read(CACHE_KEY)) return;
       adopt(j);
       write(CACHE_KEY, next);
+      document.querySelectorAll('[data-playkey]').forEach(paint);
       if (st.fake || st.smear) refresh();
     })().finally(() => { loading = null; });
     return loading;
@@ -49,6 +50,34 @@
 
   const keyOf = (v) => v.videoKey || (v.filename ? window.scrayVideoKey(v.filename) : '');
   const count = () => (st.fake ? 1 : 0) + (st.smear ? 1 : 0) + (st.days ? 1 : 0);
+
+  // native 15.253: a flagged file's name is coloured wherever it is listed - a
+  // fake MP4 as a .wmv is, a smearing one amber. The key stays on the element so
+  // a newer answer repaints what is already on screen (style.css).
+  function paint(el) {
+    el.classList.toggle('scray-fake-mp4', flags.fake.has(el.dataset.playkey));
+    el.classList.toggle('scray-smear-mp4', flags.smear.has(el.dataset.playkey));
+  }
+  window.scrayMarkPlayFlag = (el, video) => {
+    el.dataset.playkey = keyOf(video);
+    paint(el);
+  };
+
+  // Read at start and on coming back to the app, so new verdicts show without
+  // opening the modal. A failed read keeps the last answer.
+  let readAt = 0;
+  let tries = 0;
+  function autoLoad() {
+    if (typeof window.scrayApiCall !== 'function') {
+      if (++tries < 40) setTimeout(autoLoad, 1500);
+      return;
+    }
+    if (Date.now() - readAt < 60000) return;
+    readAt = Date.now();
+    load().catch(() => { readAt = 0; });
+  }
+  setTimeout(autoLoad, 3000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) autoLoad(); });
 
   /** One test per criterion that is on. */
   function tests() {

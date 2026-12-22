@@ -4,6 +4,12 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### picker 15.172 · native 15.250 — test: convert many starts at 100 and deletes
+<!-- 2026-12-22T02:46Z -->
+- **Asked:** the bulk Convert to MP4 form in the apps should start at 100% too, matching the single form.
+- **Now:** converting several files starts at 100% quality with Delete the original ticked. Both can still be changed.
+- **Files:** `scray-convert-bulk.js`, `VERSION`, `scray-changelog.md` in both (native under `assets/web/`).
+
 ### picker 15.171 · native 15.249 — test: keep place after playback crash
 <!-- 2026-12-22T02:15Z -->
 - **Asked:** some older MP4s crash in the native player when skipping: black player, back to 0:00. They play in VLC.

@@ -166,7 +166,7 @@
     const btn = (kind, label, attrs) => theme === 'console'
       ? `<button type="button" class="${kind === 'go' ? 'go' : 'ghost'}" ${attrs || ''}>${label}</button>`
       : `<button type="button" class="modal-btn ${kind === 'go' ? 'modal-btn-primary' : 'modal-btn-cancel'}" ${attrs || ''}>${label}</button>`;
-    const st = { q: DEFAULT_QUALITY, passes: 1, nameMode: 'same', destMode: 'same', dir: '', del: false, busy: false, checking: false, finding: false, err: '' };
+    const st = { q: Math.min(100, Math.max(MIN_QUALITY, Number(opts.quality) || DEFAULT_QUALITY)), passes: 1, nameMode: 'same', destMode: 'same', dir: '', del: opts.deleteSrc === true, busy: false, checking: false, finding: false, err: '' };
 
     if (!asked.length) {
       card.innerHTML = title(0) + `<p>Nothing to convert.</p><div class="scv-btns">${btn('x', 'Close', 'data-x')}</div>`;
@@ -527,6 +527,9 @@
     return open({
       items: (videos || []).filter(Boolean).map(v => ({ videoKey: keyOfVideo(v), instanceId: '', filename: v.filename, row: v })),
       theme: 'app',
+      // picker 15.172 / native 15.250: in the apps it starts at full quality with the originals
+      // deleted once the MP4s are in place, as the single form does. Both can still be changed.
+      quality: 100, deleteSrc: true,
       by: window.ScrayBridge ? 'native' : 'picker',
       call: (action, body) => window.scrayApiCall(action, { method: 'POST', body: { b64: b64(JSON.stringify(body || {})) } }),
       suggest: typeof window.scrayCleanNameSuggestion === 'function'

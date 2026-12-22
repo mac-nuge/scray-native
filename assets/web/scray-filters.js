@@ -52,7 +52,7 @@
   const count = () => (st.fake ? 1 : 0) + (st.smear ? 1 : 0) + (st.days ? 1 : 0);
 
   // native 15.253: a flagged file's name is coloured wherever it is listed - a
-  // fake MP4 as a .wmv is, a smearing one amber. The key stays on the element so
+  // fake MP4 as a .wmv is, a smearing one dark purple. The key stays on the element so
   // a newer answer repaints what is already on screen (style.css).
   function paint(el) {
     el.classList.toggle('scray-fake-mp4', flags.fake.has(el.dataset.playkey));

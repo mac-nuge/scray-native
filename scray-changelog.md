@@ -4,6 +4,12 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### browse 15.675 / native 15.254 — test: smearing mp4 names purple
+<!-- 2026-12-22T14:32Z -->
+- **Asked:** smearing MP4 names in dark purple instead of amber.
+- **Native:** `#5b2c91`. **Data Explorer:** a lighter purple, `#9a66e0`: its page is nearly black, and the dark one had a contrast of 2:1 there (4.7:1 now).
+- **Picker:** has no colour for these, so unchanged.
+
 ### native 15.253 — test: colour fake and smearing mp4 names
 <!-- 2026-12-22T14:02Z -->
 - **Asked:** show a fake MP4 the way a .wmv is shown, and a smearing MP4 differently from both.

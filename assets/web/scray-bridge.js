@@ -62,7 +62,7 @@ window.ScrayBridge = {
   vlcPlay: (job) => callNative('vlcPlay', job),
   // ✅ The web cover (native 15.256) - ScrayCover.swift, driven by the COL panel
   // in disguise.js. coverSet { on, visible, url, links, media }; coverAddress
-  // shows the address box; coverCmd back / reload / hold. The browser reports
+  // shows the address box; coverCmd back / forward / reload / hold. The browser reports
   // its address through window.scrayCoverState. "Unknown action" on an older IPA.
   coverSet: (c) => callNative('coverSet', c),
   coverAddress: () => callNative('coverAddress'),

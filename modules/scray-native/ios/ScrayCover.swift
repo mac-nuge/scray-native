@@ -370,6 +370,8 @@ final class ScrayCover: NSObject, WKNavigationDelegate, WKUIDelegate {
         // The colours arrive with the first paint, after the page has loaded.
         watches = [
             w.observe(\.url) { [weak self] _, _ in DispatchQueue.main.async { self?.tellState() } },
+            w.observe(\.canGoBack) { [weak self] _, _ in DispatchQueue.main.async { self?.tellState() } },
+            w.observe(\.canGoForward) { [weak self] _, _ in DispatchQueue.main.async { self?.tellState() } },
             w.observe(\.themeColor) { [weak self] _, _ in DispatchQueue.main.async { self?.tintBacking() } },
             w.observe(\.underPageBackgroundColor) { [weak self] _, _ in DispatchQueue.main.async { self?.tintBacking() } }
         ]
@@ -443,6 +445,9 @@ final class ScrayCover: NSObject, WKNavigationDelegate, WKUIDelegate {
         case "back":
             lastTapAt = .distantPast
             web?.goBack()
+        case "forward":
+            lastTapAt = .distantPast
+            web?.goForward()
         case "reload":
             lastTapAt = .distantPast
             lastError = ""
@@ -455,6 +460,7 @@ final class ScrayCover: NSObject, WKNavigationDelegate, WKUIDelegate {
     var stateInfo: [String: Any] {
         ["url": web?.url?.absoluteString ?? "",
          "canGoBack": web?.canGoBack ?? false,
+         "canGoForward": web?.canGoForward ?? false,
          "error": lastError]
     }
 

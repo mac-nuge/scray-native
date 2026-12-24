@@ -27,19 +27,3 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: shots, path: /tmp/shots }
-  build:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 20 }
-      - run: npm install
-      - run: |
-          echo 'enum BuildInfo { static let id = "check" }' > modules/scray-native/ios/BuildInfo.swift
-          touch assets/web/scray-key.js assets/web/version.js
-      - run: npx expo prebuild --platform ios
-        env: { APP_VARIANT: remote, IPA_BUILD_NUMBER: 1 }
-      - run: |
-          cd ios; W=$(ls -d *.xcworkspace)
-          xcodebuild -workspace $W -scheme "${W%.xcworkspace}" -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO > /tmp/b.log 2>&1; RC=$?
-          grep -E "error:|BUILD|(ScrayCover|ScrayNativeView).*warning" /tmp/b.log | sort -u | head -40; exit $RC

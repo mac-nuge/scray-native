@@ -15,7 +15,7 @@ class HostView: UIView, WKScriptMessageHandler {
     super.init(frame: frame)
     webView.configuration.userContentController.add(self, name: "scrayBridge")
     addSubview(webView)
-    webView.load(URLRequest(url: URL(string: "http://localhost:8099/assets/web/index.html")!))
+    webView.load(URLRequest(url: URL(string: "http://localhost:8099/.covercheck/site/main.html")!))
   }
   required init?(coder: NSCoder) { fatalError() }
   override func layoutSubviews() { webView.frame = bounds; cover?.layout() }

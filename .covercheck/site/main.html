@@ -1,7 +1,7 @@
 <!doctype html><html><head><base href="/assets/web/"><meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <link rel=stylesheet href="style.css"><script src="scray-bridge.js"></script><script src="disguise.js"></script></head>
 <body><div id=l></div><script>
-const L=s=>fetch('/log?app='+encodeURIComponent(s));L('load');
+const L=s=>fetch('/log?app='+encodeURIComponent(s));L('load');visualViewport.addEventListener('resize',()=>L('vv '+Math.round(visualViewport.height)));
 for(let i=0;i<60;i++)l.insertAdjacentHTML('beforeend','<div style="height:100px">app row '+i+'</div>');
 addEventListener('click',e=>L('click '+(e.target.id||e.target.className||e.target.tagName)),true);
 let t;addEventListener('scroll',()=>{clearTimeout(t);t=setTimeout(()=>L('scroll '+Math.round(scrollY)),150)});

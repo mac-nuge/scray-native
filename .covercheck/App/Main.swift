@@ -19,7 +19,9 @@ class HostView: UIView, WKScriptMessageHandler {
   }
   required init?(coder: NSCoder) { fatalError() }
   override func layoutSubviews() { webView.frame = bounds; cover?.layout() }
-  override func hitTest(_ p: CGPoint, with e: UIEvent?) -> UIView? { cover?.hit(p, with: e) ?? super.hitTest(p, with: e) }
+  override func hitTest(_ p: CGPoint, with e: UIEvent?) -> UIView? {
+    let h = cover?.hit(p, with: e); if h == nil && p.y > 300 { send("fetch('/log?apphit=\(Int(p.x)).\(Int(p.y))')") }
+    return h ?? super.hitTest(p, with: e) }
   func userContentController(_ u: WKUserContentController, didReceive m: WKScriptMessage) {
     guard let b = m.body as? [String: Any], let id = b["id"] as? String, let action = b["action"] as? String else { return }
     let d = b["payload"] as? [String: Any] ?? [:]
@@ -35,6 +37,8 @@ class HostView: UIView, WKScriptMessageHandler {
     case "coverDirect":
       func n(_ k: String) -> CGFloat { CGFloat((d[k] as? NSNumber)?.doubleValue ?? 0) }
       cover?.setDirect(d["on"] as? Bool ?? false ? CGRect(x: n("x"), y: n("y"), width: n("w"), height: n("h")) : nil); resolve(id, [:])
+      let i = webView.scrollView.adjustedContentInset
+      send("fetch('/log?direct=\(d["on"] ?? 0).\(Int(n("x"))).\(Int(n("y"))).\(Int(n("w"))).\(Int(n("h")))_inset.\(Int(i.top)).\(Int(i.bottom))_off.\(Int(webView.scrollView.contentOffset.y))')")
     case "coverCmd": cover?.command(d["cmd"] as? String ?? ""); resolve(id, ["success": true])
     default: send("window._scrayReject('\(id)', 'Unknown action: \(action)');")
     }

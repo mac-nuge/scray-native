@@ -348,6 +348,9 @@ final class ScrayCover: NSObject, WKNavigationDelegate, WKUIDelegate {
         w.allowsLinkPreview = false
         w.scrollView.contentInsetAdjustmentBehavior = .never
         w.scrollView.scrollsToTop = false
+        // The keyboard sits over the COL panel, the way out of app touch off, so
+        // moving the page puts it away.
+        w.scrollView.keyboardDismissMode = .onDrag
         backing.addSubview(w)
         web = w
         // The colours arrive with the first paint, after the page has loaded.

@@ -131,7 +131,7 @@ final class ScrayCover: NSObject, WKNavigationDelegate, WKUIDelegate {
     private let backing = UIView()
     private let mirror = ScrayTouchMirror()
     private var web: WKWebView?
-    private var urlWatch: NSKeyValueObservation?
+    private var watches: [NSKeyValueObservation] = []
 
     private var links = false
     private var media = false
@@ -257,7 +257,7 @@ final class ScrayCover: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     private func dropWeb() {
-        urlWatch = nil
+        watches = []
         web?.navigationDelegate = nil
         web?.uiDelegate = nil
         web?.stopLoading()
@@ -288,9 +288,12 @@ final class ScrayCover: NSObject, WKNavigationDelegate, WKUIDelegate {
         w.scrollView.scrollsToTop = false
         backing.addSubview(w)
         web = w
-        urlWatch = w.observe(\.url) { [weak self] _, _ in
-            DispatchQueue.main.async { self?.tellState() }
-        }
+        // The colours arrive with the first paint, after the page has loaded.
+        watches = [
+            w.observe(\.url) { [weak self] _, _ in DispatchQueue.main.async { self?.tellState() } },
+            w.observe(\.themeColor) { [weak self] _, _ in DispatchQueue.main.async { self?.tintBacking() } },
+            w.observe(\.underPageBackgroundColor) { [weak self] _, _ in DispatchQueue.main.async { self?.tintBacking() } }
+        ]
     }
 
     // MARK: Going places

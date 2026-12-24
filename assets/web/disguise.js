@@ -391,7 +391,7 @@ html.scray-web-cover { background: rgba(255, 255, 255, 0.004) !important; }
 html.scray-web-cover #scrayDisguiseBack { visibility: hidden; }
 html.scray-web-cover body::before {
   content: '';
-  position: fixed; inset: 0;
+  position: fixed; inset: -200px;   /* past the edges, to reach behind the clock and notch */
   background: ${BACKDROP_COLOUR};
   z-index: -1;
   pointer-events: none;

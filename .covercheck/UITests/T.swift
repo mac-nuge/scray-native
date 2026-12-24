@@ -41,7 +41,7 @@ final class T: XCTestCase {
     at(200, 330).tap(); sleep(1)
     note("tap-video-on"); at(60, 290).tap(); sleep(2); shot("09-video")
     note("tap-link-on"); at(60, 160).tap(); sleep(10); shot("10-linked")
-    note("web100"); press("GRY"); app.webViews.sliders.firstMatch.adjust(toNormalizedSliderPosition: 1); sleep(1); shot("11-web100")
+    note("web100"); press("GRY"); let sl = app.webViews.sliders.firstMatch; sl.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.2, thenDragTo: sl.coordinate(withNormalizedOffset: CGVector(dx: 1.3, dy: 0.5))); sleep(1); shot("11-web100")
     note("off"); press("Cover: Web"); sleep(2); shot("12-off")
   }
 }

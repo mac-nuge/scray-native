@@ -1476,6 +1476,7 @@ html.scray-web-cover body::before {
     // follows the same touches natively. Native only.
     let webReady = false;      // the app has said the browser is there
     let webCanGoBack = false;
+    let webCanGoForward = false;   // stays false on a build before 15.259, which has no forward
     let webError = '';
     const canWebCover = IS_NATIVE && !!(window.ScrayBridge && window.ScrayBridge.coverSet);
 
@@ -1574,6 +1575,7 @@ html.scray-web-cover body::before {
     window.scrayCoverState = function (info) {
       if (!info) return;
       webCanGoBack = !!info.canGoBack;
+      webCanGoForward = !!info.canGoForward;
       webError = info.error || '';
       if (info.url && /^https?:/i.test(info.url) && info.url !== state.url) {
         state.url = info.url;
@@ -1673,7 +1675,8 @@ html.scray-web-cover body::before {
     webBtns.className = 'scray-cover-btns';
     const backBtn = coverBtn('\u2039', 'Back', () => window.ScrayBridge.coverCmd('back').catch(() => {}));
     const reloadBtn = coverBtn('\u21BB', 'Reload', () => window.ScrayBridge.coverCmd('reload').catch(() => {}));
-    webBtns.append(backBtn, reloadBtn);
+    const forwardBtn = coverBtn('\u203A', 'Forward', () => window.ScrayBridge.coverCmd('forward').catch(() => {}));
+    webBtns.append(backBtn, forwardBtn, reloadBtn);
     const allowBtns = document.createElement('div');
     allowBtns.className = 'scray-cover-btns';
     const linksBtn = coverBtn('', 'Whether taps follow links on the web page', () => {
@@ -1700,6 +1703,8 @@ html.scray-web-cover body::before {
       addressBtn.textContent = webError ? '\u26A0 ' + webError : label;
       backBtn.disabled = !webCanGoBack;
       backBtn.style.opacity = webCanGoBack ? '' : '0.4';
+      forwardBtn.disabled = !webCanGoForward;
+      forwardBtn.style.opacity = webCanGoForward ? '' : '0.4';
       linksBtn.textContent = state.links ? 'Links on' : 'Links off';
       linksBtn.classList.toggle('is-on', state.links);
       mediaBtn.textContent = state.media ? 'Media on' : 'Media off';

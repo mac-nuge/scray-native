@@ -4,6 +4,14 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### native 15.259 — test: forward button for web cover
+<!-- 2026-12-24T19:52Z -->
+- **Asked:** basic navigation (back and forward) in the browser cover, and the ability to input text.
+- **Forward:** a › button beside ‹ and reload in COL, under `Cover: Web`. Each arrow dims when there is nowhere to go.
+- **Text:** nothing new here. 15.258 added it: with `App touch off`, tapping a box on the web page brings up the keyboard.
+- **Note:** both need the next IPA build. Until then › stays dimmed. The Swift has not been compiled yet (no Mac runner used, as asked). Picker unchanged.
+- **Files:** `modules/scray-native/ios/ScrayCover.swift`, `assets/web/disguise.js`, `scray-bridge.js`, `VERSION`, `scray-changelog.md`.
+
 ### native 15.258 — test: browser takes touches directly
 <!-- 2026-12-24T17:25Z -->
 - **Asked:** let the browser cover take typing, pinch zoom and long presses while app touch is off, and stop COL taps reaching the web page.

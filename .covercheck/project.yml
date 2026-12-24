@@ -1,0 +1,23 @@
+name: CoverCheck
+options: { bundleIdPrefix: com.covercheck, deploymentTarget: { iOS: "16.4" } }
+targets:
+  CoverCheck:
+    type: application
+    platform: iOS
+    sources: [App, ../modules/scray-native/ios/ScrayCover.swift]
+    settings: { base: { GENERATE_INFOPLIST_FILE: NO, INFOPLIST_FILE: App/Info.plist, SWIFT_VERSION: "5.9" } }
+    info:
+      path: App/Info.plist
+      properties:
+        UILaunchScreen: {}
+        NSAppTransportSecurity: { NSAllowsArbitraryLoads: true }
+  CoverUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    settings: { base: { GENERATE_INFOPLIST_FILE: YES, SWIFT_VERSION: "5.9" } }
+    dependencies: [{ target: CoverCheck }]
+schemes:
+  CoverCheck:
+    build: { targets: { CoverCheck: all, CoverUITests: [test] } }
+    test: { targets: [CoverUITests] }

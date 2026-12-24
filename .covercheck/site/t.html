@@ -1,0 +1,13 @@
+<!doctype html><meta name=viewport content="width=device-width,initial-scale=1"><title>t</title>
+<style>body{margin:0;background:#cfe8ff;font:20px sans-serif}.a{position:absolute;left:0;width:220px;height:44px;background:#fc6;display:block}.r{height:100px;border-bottom:4px solid #06c;box-sizing:border-box;padding-left:240px}</style>
+<div id=rows></div><button class=a style="top:20px">BUTTON</button><a class=a style="top:80px" href="t2.html">LINK</a>
+<button class=a style="top:140px" onclick="location='t2.html?js'">JSNAV</button>
+<video class=a style="top:200px;height:80px;background:#090" src="v.mp4" loop></video>
+<iframe class=a style="top:300px;height:100px" src="f.html"></iframe>
+<script>
+const L=s=>fetch('/log?web='+encodeURIComponent(s));L('load');
+for(let i=0;i<60;i++)rows.insertAdjacentHTML('beforeend','<div class=r>row '+i+'</div>');
+addEventListener('click',e=>L('click '+e.target.tagName+' '+e.clientX+','+e.clientY),true);
+let t;addEventListener('scroll',()=>{clearTimeout(t);t=setTimeout(()=>L('scroll '+Math.round(scrollY)),150)});
+const v=document.querySelector('video');v.onclick=()=>v.play().then(()=>L('playing'),e=>L('play refused '+e.name));v.onplaying=()=>L('evt playing');v.onerror=()=>L('video error');
+</script>

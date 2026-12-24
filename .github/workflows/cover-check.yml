@@ -1,0 +1,44 @@
+name: Cover check (temporary)
+permissions: { contents: read }
+on: { push: { branches: [claude/web-cover-check] } }
+jobs:
+  sim:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: |
+          mkdir -p /tmp/shots
+          pip3 install --break-system-packages rangehttpserver >/dev/null 2>&1 || true
+          (python3 -m RangeHTTPServer 8099 || python3 -m http.server 8099) > /tmp/http.log 2>&1 &
+          cd .covercheck && xcodegen
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if 'iPhone' in x['name']][-1])")
+          xcrun simctl boot $UDID || true
+          xcrun simctl bootstatus $UDID -b
+          set +e
+          xcodebuild test -project CoverCheck.xcodeproj -scheme CoverCheck -destination "id=$UDID" > /tmp/xc.log 2>&1
+          RC=$?
+          grep -E "error:|warning:.*ScrayCover|passed|failed" /tmp/xc.log | head -60
+          echo ---- ; grep "/log?" /tmp/http.log | sed -E 's/.*GET ([^ ]+).*/\1/'
+          cp /tmp/xc.log /tmp/http.log /tmp/shots/
+          exit $RC
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: shots, path: /tmp/shots }
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: npm install
+      - run: |
+          echo 'enum BuildInfo { static let id = "check" }' > modules/scray-native/ios/BuildInfo.swift
+          touch assets/web/scray-key.js assets/web/version.js
+      - run: npx expo prebuild --platform ios
+        env: { APP_VARIANT: remote, IPA_BUILD_NUMBER: 1 }
+      - run: |
+          cd ios; W=$(ls -d *.xcworkspace)
+          xcodebuild -workspace $W -scheme "${W%.xcworkspace}" -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO > /tmp/b.log 2>&1; RC=$?
+          grep -E "error:|BUILD|(ScrayCover|ScrayNativeView).*warning" /tmp/b.log | sort -u | head -40; exit $RC

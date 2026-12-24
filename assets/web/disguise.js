@@ -1499,6 +1499,29 @@ html.scray-web-cover body::before {
       if (ev.cancelable && !/^pointer/.test(ev.type)) ev.preventDefault();
       if (ev.type === 'pointerdown' && state.open) collapsePanel();
     }
+    // The app sends touches straight to the browser (native 15.258) and has to
+    // know where the COL panel is, to leave it out. Sent when it changes, with a
+    // look twice a second in case something moved it that says nothing. An older
+    // build doesn't know the call: the sheet above still does the job there.
+    let directTimer = null;
+    let directSent = '';
+    let canDirect = true;
+    function sendDirect() {
+      if (!canWebCover || !canDirect || !window.ScrayBridge.coverDirect) return;
+      const r = control.getBoundingClientRect();
+      const d = appIsOff
+        ? { on: true, x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }
+        : { on: false };
+      const key = JSON.stringify(d);
+      if (key === directSent || (!directSent && !d.on)) return;
+      directSent = key;
+      window.ScrayBridge.coverDirect(d).catch(err => {
+        if (/unknown action/i.test(String(err && err.message))) canDirect = false;
+        else directSent = '';
+      });
+    }
+    // A touch the browser took: the same tap off the panel that closes it.
+    window.scrayCoverTouched = function () { if (state.open) collapsePanel(); };
     let appIsOff = false;
     function applyAppTouch() {
       const off = state.appOff && webShowing() && !pageLocked;
@@ -1512,6 +1535,9 @@ html.scray-web-cover body::before {
       const typing = document.activeElement;
       if (off && typing && typing !== document.body && typing.blur) typing.blur();
       renderOpen();   // the collapsed button says WEB while the app is off
+      clearInterval(directTimer);
+      directTimer = off ? setInterval(sendDirect, 500) : null;
+      sendDirect();
     }
 
     // Tells the app what the switches say. asked = Mac just tapped the switch,
@@ -1592,6 +1618,7 @@ html.scray-web-cover body::before {
         ? 'Collapse'
         : 'Expand — ' + (MODE_LABEL[state.mode] || state.mode);
       handle.setAttribute('aria-expanded', String(state.open));
+      if (appIsOff) sendDirect();
     }
 
     modeBtn.addEventListener('click', () => {
@@ -2144,6 +2171,12 @@ html.scray-web-cover body::before {
     if (canWebCover) {
       // Touches on this row are for the row: the browser sits them out. The
       // strip of corner buttons counts, since none of it is the page.
+      // Whose touch the last one was. The app asks before it passes a tap on.
+      let ownsTouch = false;
+      window.addEventListener('touchstart', (ev) => {
+        ownsTouch = !!(ev.target && dock.contains(ev.target));
+      }, { passive: true, capture: true });
+      window.scrayCoverOwnsTouch = () => ownsTouch;
       dock.addEventListener('touchstart', () => {
         if (webShowing()) window.ScrayBridge.coverCmd('hold').catch(() => {});
       }, { passive: true, capture: true });

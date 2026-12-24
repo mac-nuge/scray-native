@@ -67,6 +67,9 @@ window.ScrayBridge = {
   coverSet: (c) => callNative('coverSet', c),
   coverAddress: () => callNative('coverAddress'),
   coverCmd: (cmd) => callNative('coverCmd', { cmd }),
+  // App touch off (15.258): { on, x, y, w, h } - touches outside that box (the
+  // COL panel's) go straight to the browser.
+  coverDirect: (d) => callNative('coverDirect', d),
   // ✅ In-app browser. Pass nothing to resume where it was left.
   openBrowser: (url) => callNative('openBrowser', {
     url: url || null,

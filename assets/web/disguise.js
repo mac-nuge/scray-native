@@ -174,7 +174,8 @@
   // on ('shot' or 'web'), the browser's opacity, where it is, and whether its
   // links and media work.
   const DEFAULTS = { shot: 0, page: 100, mode: 'grey', open: null,
-                     cover: 'shot', web: 50, url: '', links: false, media: false };
+                     cover: 'shot', web: 50, url: '', links: false, media: false,
+                     appOff: false };   // the app ignores touches while the web cover shows (15.257)
   // Where the web cover starts if no address has been given yet.
   const WEB_COVER_START = 'https://www.google.com/';
   const REMEMBER = true;
@@ -311,6 +312,7 @@
       if (typeof saved.url === 'string') state.url = saved.url;
       state.links = saved.links === true;
       state.media = saved.media === true;
+      state.appOff = saved.appOff === true;
     } catch (e) { /* ignore malformed state */ }
   }
   // Collapsed by default on every viewport. Desktop used to open expanded,
@@ -396,6 +398,26 @@ html.scray-web-cover body::before {
   z-index: -1;
   pointer-events: none;
 }
+/* ⚙️ APP TOUCH OFF (native 15.257). A clear sheet over the whole page, under the
+   dock, takes every touch, so only the browser acts on them (it watches touches
+   natively, wherever they land). COL is the way back, so it is forced on in every
+   state that would hide or fade it - MPFS has no dock at all, FLS fades it - and
+   the rest of the row, which is the app's, goes. */
+#scrayDisguiseShield {
+  position: absolute; inset: -200px;
+  display: none;
+  pointer-events: auto;
+  touch-action: none;
+}
+#scrayDisguise.is-app-off #scrayDisguiseShield { display: block; }
+#scrayDisguise.is-app-off #scrayDisguiseDock {
+  display: flex !important;
+  justify-content: flex-end;
+  opacity: 1 !important;
+}
+#scrayDisguise.is-app-off #scrayDisguiseDock > :not(#scrayDisguiseControl) { display: none !important; }
+#scrayDisguise.is-app-off #scrayDisguiseControl,
+#scrayDisguise.is-app-off #scrayDisguiseControl * { pointer-events: auto !important; }
 #scrayDisguiseBody [hidden] { display: none !important; }
 #scrayDisguiseBody .scray-cover-btn {
   flex: 0 0 auto;
@@ -1444,6 +1466,7 @@ html.scray-web-cover body::before {
         : web ? Math.max(0.011, 1 - state.web / 100)
         : webOn() ? 1 : state.page / 100;
       document.body.style.opacity = v >= 1 ? '' : String(v);
+      applyAppTouch();
     }
 
     // ---- The web cover (native 15.256) -------------------------------------
@@ -1458,6 +1481,38 @@ html.scray-web-cover body::before {
 
     function webOn() { return canWebCover && state.cover === 'web'; }
     function webShowing() { return webOn() && webReady && state.web > 0; }
+
+    // ---- App touch off (native 15.257) -------------------------------------
+    // Only while the browser is actually showing: fade it to 0 or switch it off
+    // and the app answers again, so it can never be left dead with no reason on
+    // screen. Playback carries on; it is touches that stop.
+    const shield = document.createElement('div');
+    shield.id = 'scrayDisguiseShield';
+    const SWALLOW = ['touchstart', 'touchmove', 'touchend', 'touchcancel',
+                     'pointerdown', 'pointermove', 'pointerup', 'pointercancel',
+                     'mousedown', 'mousemove', 'mouseup', 'click', 'dblclick', 'contextmenu', 'wheel'];
+    // On window, capture: ahead of the player's and the edge swipes' listeners,
+    // which sit on document and would hear the touch whatever it landed on.
+    function swallow(ev) {
+      if (ev.target !== shield) return;
+      ev.stopImmediatePropagation();
+      if (ev.cancelable && !/^pointer/.test(ev.type)) ev.preventDefault();
+      if (ev.type === 'pointerdown' && state.open) collapsePanel();
+    }
+    let appIsOff = false;
+    function applyAppTouch() {
+      const off = state.appOff && webShowing() && !pageLocked;
+      if (off === appIsOff) return;
+      appIsOff = off;
+      root.classList.toggle('is-app-off', off);
+      // Listening only while off: a listener that may cancel touches slows every
+      // scroll in the app.
+      SWALLOW.forEach(t => window[off ? 'addEventListener' : 'removeEventListener'](
+        t, swallow, { capture: true, passive: false }));
+      const typing = document.activeElement;
+      if (off && typing && typing !== document.body && typing.blur) typing.blur();
+      renderOpen();   // the collapsed button says WEB while the app is off
+    }
 
     // Tells the app what the switches say. asked = Mac just tapped the switch,
     // so a failure is worth a message; at load it quietly shows the screenshot.
@@ -1530,7 +1585,7 @@ html.scray-web-cover body::before {
       // collapsed: a bare caret says nothing about what the tint is doing.
       const showModeTag = !state.open;
       handle.textContent = showModeTag
-        ? (MODE_LABEL_TINY[state.mode] || '')
+        ? (appIsOff ? 'WEB' : (MODE_LABEL_TINY[state.mode] || ''))
         : (state.open ? (upward ? '▾' : '▴') : (upward ? '▴' : '▾'));
       handle.classList.toggle('has-mode-tag', showModeTag);
       handle.title = state.open
@@ -1601,6 +1656,9 @@ html.scray-web-cover body::before {
       state.media = !state.media; save(); renderCover(); syncWeb();
     });
     allowBtns.append(linksBtn, mediaBtn);
+    const appBtn = coverBtn('', 'Whether touches work the app as well as the web page', () => {
+      state.appOff = !state.appOff; save(); renderCover();
+    });
 
     function renderCover() {
       const on = webOn();
@@ -1608,7 +1666,7 @@ html.scray-web-cover body::before {
       coverSwitch.textContent = on ? 'Cover: Web' : 'Cover: Shot';
       coverSwitch.classList.toggle('is-on', on);
       shotRow.row.hidden = pageRow.row.hidden = on;
-      [webRow.row, addressBtn, webBtns, allowBtns].forEach(el => { el.hidden = !on; });
+      [webRow.row, addressBtn, webBtns, allowBtns, appBtn].forEach(el => { el.hidden = !on; });
       let label = state.url || WEB_COVER_START;
       try { const u = new URL(label); label = u.host.replace(/^www\./, '') + (u.pathname === '/' ? '' : u.pathname); }
       catch (e) { /* show it as it is */ }
@@ -1619,6 +1677,8 @@ html.scray-web-cover body::before {
       linksBtn.classList.toggle('is-on', state.links);
       mediaBtn.textContent = state.media ? 'Media on' : 'Media off';
       mediaBtn.classList.toggle('is-on', state.media);
+      appBtn.textContent = state.appOff ? 'App touch off' : 'App touch on';
+      appBtn.classList.toggle('is-on', !state.appOff);
       renderPage();
     }
     // ⚙️ NAV — the colour panel doubles as this app's navigation. Add a line
@@ -1673,7 +1733,7 @@ html.scray-web-cover body::before {
     bodyWrap.appendChild(coverSwitch);
     bodyWrap.appendChild(shotRow.row);
     bodyWrap.appendChild(pageRow.row);
-    [webRow.row, addressBtn, webBtns, allowBtns].forEach(el => bodyWrap.appendChild(el));
+    [webRow.row, addressBtn, webBtns, allowBtns, appBtn].forEach(el => bodyWrap.appendChild(el));
     bodyWrap.appendChild(modeBtn);
 
     // ---- Presets ----
@@ -1836,6 +1896,7 @@ html.scray-web-cover body::before {
 
     backRoot.appendChild(shot);
     root.appendChild(tint);
+    root.appendChild(shield);   // under the dock, over everything else
 
     // The anchor row guide (13.128) was removed in native 15.81.
 
@@ -2180,6 +2241,7 @@ html.scray-web-cover body::before {
       // controls happened to be idle would raise the player's controls instead
       // of pressing the button - the same miss as the fade rules above.
       return root.classList.contains('is-fs')
+          && !appIsOff   // COL is never faded while the app is off
           && !root.classList.contains('is-peek')
           && root.classList.contains('is-controls-hidden')
           && control.classList.contains('is-collapsed');
@@ -2201,6 +2263,13 @@ html.scray-web-cover body::before {
     // ---- Tap off the panel to collapse it (mobile) ----
     // Capture phase and read-only: never preventDefault, so the tap still
     // does whatever it was going to do in the app underneath.
+    function collapsePanel() {
+      state.open = false;
+      capturing = false;
+      renderOpen();
+      renderChips();
+      save();
+    }
     if (CLOSE_ON_OUTSIDE_TAP) {
       document.addEventListener('pointerdown', (e) => {
         if (!state.open) return;
@@ -2212,11 +2281,7 @@ html.scray-web-cover body::before {
         // does 🔍, which scrolls the page out from under the panel anyway.
         const furniture = [control, globeBtn, viewBtn];
         if (e.target && furniture.some(el => el && el.contains(e.target))) return;
-        state.open = false;
-        capturing = false;
-        renderOpen();
-        renderChips();
-        save();
+        collapsePanel();
       }, true);
     }
 

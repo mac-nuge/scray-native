@@ -4,6 +4,15 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### native 15.257 — test: app touch off for web cover
+<!-- 2026-12-24T16:38Z -->
+- **Asked:** a way to switch off the app's own functions so they don't interfere while using the browser cover.
+- **Now:** under `Cover: Web`, COL has `App touch on/off`. Off, taps, drags and flicks work only the web page. The app's bottom row hides, leaving COL, which reads WEB and stays visible in FLS and MPFS too, as the way back.
+- **Never stuck:** it only applies while the browser is showing. Web at 0, or Cover: Shot, gives the app its touches back. The setting is remembered.
+- **Not affected:** a video already playing in the app carries on.
+- **Note:** web-only. Needs the 15.256 IPA (Remote build 27 or later) for the web cover itself. Picker unchanged.
+- **Files:** `assets/web/disguise.js`, `VERSION`, `scray-changelog.md`.
+
 ### native 15.256 — test: browser cover over the app
 <!-- 2026-12-24T14:04Z -->
 - **Asked:** in place of the screenshot cover, a very basic browser over the app that loads any page, faded up or down like the screenshot. Touches drive both the browser and the app, except links and rich media, which stay off unless enabled from COL.

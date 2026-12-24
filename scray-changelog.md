@@ -4,6 +4,16 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### native 15.256 — test: browser cover over the app
+<!-- 2026-12-24T14:04Z -->
+- **Asked:** in place of the screenshot cover, a very basic browser over the app that loads any page, faded up or down like the screenshot. Touches drive both the browser and the app, except links and rich media, which stay off unless enabled from COL.
+- **COL panel:** `Cover: Shot / Web` switches between the two. Under Web there is one slider (0 is just the app, 100 just the browser), the address (tap to type an address or a search), back, reload, `Links off/on` and `Media off/on`. Preset slots remember the Web level beside Shot and Page.
+- **How:** `ScrayCover.swift` (new) is a native web view behind the page, which goes see-through; a frame in the page would be refused by most sites. The mix looks the same as a browser on top, and COL stays solid. The app gets the real touch; drags and flicks also scroll the browser, and a short tap is replayed there as a click. Touches on the COL row are not passed on.
+- **Links off:** links, forms and buttons that move to another page do nothing. **Media off:** nothing plays, whatever starts it. Changing media reloads the page.
+- **Limits:** no pinch zoom, typing or long press in the browser.
+- **Note:** needs an IPA build. On an older build the switch says so and stays on the screenshot. Picker unchanged (it has no native side).
+- **Files:** `modules/scray-native/ios/ScrayCover.swift`, `ScrayNativeView.swift`, `assets/web/disguise.js`, `scray-bridge.js`, `VERSION`, `scray-changelog.md`.
+
 ### native 15.255 — test: FLS scrub percent stays showing
 <!-- 2026-12-22T14:50Z -->
 - **Asked:** in FLS, keep the % above the progress bar showing rather than hiding it.

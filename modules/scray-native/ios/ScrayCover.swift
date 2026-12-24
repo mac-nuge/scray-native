@@ -143,6 +143,8 @@ final class ScrayCover: NSObject, WKNavigationDelegate, WKUIDelegate {
     private var media = false
     private var visible = false
 
+    private var keyboardWatch: NSObjectProtocol?
+
     /// App touch off: where the COL panel is, in the host's own points. Touches
     /// anywhere else are the browser's. nil = shared touches, as normal.
     private var directExcept: CGRect?
@@ -177,6 +179,14 @@ final class ScrayCover: NSObject, WKNavigationDelegate, WKUIDelegate {
         backing.backgroundColor = .white
         backing.isUserInteractionEnabled = false
         backing.clipsToBounds = true
+
+        // Keyboard gone, box left: still focused, it would bring the keyboard
+        // back - over the COL panel - at the next touch anywhere on the page.
+        keyboardWatch = NotificationCenter.default.addObserver(
+            forName: UIResponder.keyboardDidHideNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let self, self.directExcept != nil else { return }
+            self.js("leave()")
+        }
 
         mirror.onDown = { [weak self] in
             guard let self else { return }
@@ -222,6 +232,10 @@ final class ScrayCover: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     /// The browser is following the app's touches.
     private var live: Bool { web != nil && visible && directExcept == nil }
+
+    deinit {
+        if let keyboardWatch { NotificationCenter.default.removeObserver(keyboardWatch) }
+    }
 
     // MARK: App touch off
 
@@ -564,6 +578,13 @@ final class ScrayCover: NSObject, WKNavigationDelegate, WKUIDelegate {
           try { window.frames[i].postMessage({ __scrayCoverAllow: 1, links: l, media: m }, '*'); } catch (e) {}
         }
       }
+      function leave() {
+        var a = document.activeElement;
+        if (a && a !== document.body && a.blur) a.blur();
+        for (var i = 0; i < window.frames.length; i++) {
+          try { window.frames[i].postMessage({ __scrayCoverLeave: 1 }, '*'); } catch (e) {}
+        }
+      }
       function refuse(e) {
         if (links && media) return;
         var el = (e.composedPath && e.composedPath()[0]) || e.target;
@@ -615,13 +636,14 @@ final class ScrayCover: NSObject, WKNavigationDelegate, WKUIDelegate {
       }
       window.addEventListener('message', function (e) {
         var d = e.data;
-        if (!d || !(d.__scrayCoverTap === 1 || d.__scrayCoverAllow === 1)
+        if (!d || !(d.__scrayCoverTap === 1 || d.__scrayCoverAllow === 1 || d.__scrayCoverLeave === 1)
             || window === window.top || e.source !== window.parent) return;
         e.stopImmediatePropagation();
+        if (d.__scrayCoverLeave === 1) { leave(); return; }
         if (d.__scrayCoverAllow === 1) { allow(!!d.links, !!d.media); return; }
         tap(d.x, d.y, !!d.links, !!d.media);
       }, true);
-      window.__scrayCover = { tap: tap, scroll: scroll, allow: allow };
+      window.__scrayCover = { tap: tap, scroll: scroll, allow: allow, leave: leave };
     })();
     """
 

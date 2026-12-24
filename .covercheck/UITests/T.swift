@@ -39,7 +39,7 @@ final class T: XCTestCase {
     note("d-drag-closes"); at(300, 300).press(forDuration: 0.05, thenDragTo: at(300, 180), withVelocity: .slow, thenHoldForDuration: 0.3); sleep(3)
     note("d-keyboard-" + (app.keyboards.count > 0 ? "up-\(Int(app.keyboards.firstMatch.frame.minY))" : "none"))
     drag("d-drag"); for _ in 0..<3 { at(300, 250).press(forDuration: 0.05, thenDragTo: at(300, 700), withVelocity: .fast, thenHoldForDuration: 0) }; sleep(3)
-    note("d-longpress"); at(300, 500).press(forDuration: 1.2); sleep(1); at(300, 700).tap(); sleep(1)
+    note("d-longpress"); at(300, 500).press(forDuration: 1.2); sleep(2); at(300, 700).tap(); sleep(2); note("d-keyboard-" + (app.keyboards.count > 0 ? "up" : "none"))
     note("d-col"); press("WEB"); press("Links off"); press("Media off"); sleep(20); note("d-allowed"); at(60, 330).tap(); sleep(2)
     note("d-video-on"); at(60, 290).tap(); sleep(3)
     note("d-pinch"); app.webViews.firstMatch.pinch(withScale: 2, velocity: 2); sleep(3)

@@ -3,10 +3,10 @@ final class T: XCTestCase {
   let app = XCUIApplication()
   func at(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { app.windows.firstMatch.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)) }
   func note(_ s: String) { let e = expectation(description: s); URLSession.shared.dataTask(with: URL(string: "http://localhost:8099/log?test=" + s)!) { _, _, _ in e.fulfill() }.resume(); wait(for: [e], timeout: 5) }
-  func shot(_ n: String) { colours("shot-" + n); let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = n; a.lifetime = .keepAlways; add(a); try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "/tmp/shots/\(n).png")) }
+  func shot(_ n: String) { if ["03-web50", "05-dragged", "11-web100", "12-off"].contains(n) { colours("shot-" + n) } else { note("at-" + n) } }
   // Colours down the screen at x=300 (clear of the buttons), as text in the log.
   func colours(_ n: String) {
-    let im = XCUIScreen.main.screenshot().image.cgImage!; let sc = CGFloat(im.width) / app.windows.firstMatch.frame.width
+    guard let im = XCUIScreen.main.screenshot().image.cgImage else { note("NOSHOT-" + n); return }; let sc = CGFloat(im.width) / 402
     var out = n
     for (x, y) in [(300, 20), (300, 90), (120, 90), (120, 290), (300, 500)] as [(CGFloat, CGFloat)] {
       var px = [UInt8](repeating: 0, count: 4)

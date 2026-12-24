@@ -60,6 +60,13 @@ window.ScrayBridge = {
   // (seconds). Resolves on close with { position, duration, watched, ended,
   // next }. "Unknown action" on an older IPA.
   vlcPlay: (job) => callNative('vlcPlay', job),
+  // ✅ The web cover (native 15.256) - ScrayCover.swift, driven by the COL panel
+  // in disguise.js. coverSet { on, visible, url, links, media }; coverAddress
+  // shows the address box; coverCmd back / reload / hold. The browser reports
+  // its address through window.scrayCoverState. "Unknown action" on an older IPA.
+  coverSet: (c) => callNative('coverSet', c),
+  coverAddress: () => callNative('coverAddress'),
+  coverCmd: (cmd) => callNative('coverCmd', { cmd }),
   // ✅ In-app browser. Pass nothing to resume where it was left.
   openBrowser: (url) => callNative('openBrowser', {
     url: url || null,

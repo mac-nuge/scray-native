@@ -4,6 +4,15 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### native 15.258 — test: browser takes touches directly
+<!-- 2026-12-24T17:25Z -->
+- **Asked:** let the browser cover take typing, pinch zoom and long presses while app touch is off, and stop COL taps reaching the web page.
+- **App touch off:** touches now go straight to the browser instead of being replayed into it, so it behaves like an ordinary one, keyboard included. COL is left out: the page tells the app where the panel is. Dragging the page closes the keyboard, which covers COL. If the app's page reloads, it takes its touches back until it has said again.
+- **Links and media off** still hold for these real touches, inside frames too. Searching or sending a form needs Links on.
+- **Fixed:** with app touch on, a tap on COL could also land on the web page if the app was busy. The app now asks the page whose touch it was before passing a tap on, rather than relying on a message arriving in time.
+- **Note:** needs an IPA build. On build 27, app touch off carries on as in 15.257. Picker unchanged.
+- **Files:** `modules/scray-native/ios/ScrayCover.swift`, `ScrayNativeView.swift`, `assets/web/disguise.js`, `scray-bridge.js`, `VERSION`, `scray-changelog.md`.
+
 ### native 15.257 — test: app touch off for web cover
 <!-- 2026-12-24T16:38Z -->
 - **Asked:** a way to switch off the app's own functions so they don't interfere while using the browser cover.

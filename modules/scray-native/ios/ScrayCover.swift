@@ -16,6 +16,10 @@ import WebKit
 // what the app does with it. Drags and flicks move the browser's scroll view;
 // a short tap is replayed into the page as a click at the same spot.
 //
+// APP TOUCH OFF (native 15.258): touches go straight to the browser instead -
+// typing, pinch and long press included - everywhere but the COL panel, whose
+// place on screen disguise.js keeps us told of.
+//
 // Links and media are off unless the COL panel turns them on.
 
 // MARK: - Watching touches
@@ -24,6 +28,7 @@ import WebKit
 /// prevented by the web view's own recognisers.
 final class ScrayTouchMirror: UIGestureRecognizer {
     var onDown: (() -> Void)?
+    var onDownAt: ((_ at: CGPoint) -> Void)?
     /// Finger movement since the last call, where it is, and whether this is
     /// the first of the drag.
     var onDrag: ((_ delta: CGPoint, _ at: CGPoint, _ first: Bool) -> Void)?
@@ -67,6 +72,7 @@ final class ScrayTouchMirror: UIGestureRecognizer {
         dragging = false
         samples = [(t.timestamp, startPoint)]
         onDown?()
+        onDownAt?(startPoint)
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
@@ -137,6 +143,10 @@ final class ScrayCover: NSObject, WKNavigationDelegate, WKUIDelegate {
     private var media = false
     private var visible = false
 
+    /// App touch off: where the COL panel is, in the host's own points. Touches
+    /// anywhere else are the browser's. nil = shared touches, as normal.
+    private var directExcept: CGRect?
+
     /// The app's own web view's look, put back when the cover goes.
     private var appColours: (view: UIColor?, scroll: UIColor?)?
 
@@ -174,6 +184,11 @@ final class ScrayCover: NSObject, WKNavigationDelegate, WKUIDelegate {
             self.touchNumber += 1
             self.stopGlide()
         }
+        mirror.onDownAt = { [weak self] at in
+            guard let self, let col = self.directExcept, !col.contains(at) else { return }
+            // The page can't see this one, and a touch off an open panel closes it.
+            self.app?.evaluateJavaScript("window.scrayCoverTouched && window.scrayCoverTouched(); null")
+        }
         mirror.onDrag = { [weak self] delta, at, first in
             guard let self, self.live, !self.held else { return }
             self.scroll(by: delta, at: at, first: first)
@@ -183,17 +198,61 @@ final class ScrayCover: NSObject, WKNavigationDelegate, WKUIDelegate {
             self.startGlide(v)
         }
         mirror.onTap = { [weak self] at in
-            guard let self, self.live else { return }
+            guard let self else { return }
+            if let col = self.directExcept {
+                // The browser has had the real tap. Only noted, for links off.
+                if !col.contains(at) { self.lastTapAt = Date() }
+                return
+            }
+            guard self.live else { return }
             let n = self.touchNumber
-            // A beat, so a hold sent from the page has certainly arrived.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) {
-                guard self.live, !(self.held && self.touchNumber == n) else { return }
-                self.tap(at)
+                // Ask the page whether that touch was on its COL row, rather than
+                // trust a hold to have arrived: a busy page sends it late, and the
+                // tap landed on the web page as well (native 15.258). The answer
+                // waits its turn behind the touch itself, so it can't be early.
+                self.app?.evaluateJavaScript("!!(window.scrayCoverOwnsTouch && window.scrayCoverOwnsTouch())") { answer, _ in
+                    if (answer as? Bool) == true { return }
+                    guard self.live, !(self.held && self.touchNumber == n) else { return }
+                    self.tap(at)
+                }
             }
         }
     }
 
-    private var live: Bool { web != nil && visible }
+    /// The browser is following the app's touches.
+    private var live: Bool { web != nil && visible && directExcept == nil }
+
+    // MARK: App touch off
+
+    /// `col` is the COL panel's box as the page measures it; nil ends it. The
+    /// page's own box starts below the clock, hence the inset.
+    func setDirect(_ col: CGRect?) {
+        let was = directExcept != nil
+        if let col, let app, web != nil, col.width > 0, col.height > 0 {
+            let inset = app.scrollView.adjustedContentInset
+            directExcept = col.offsetBy(dx: inset.left, dy: inset.top).insetBy(dx: -6, dy: -6)
+        } else {
+            directExcept = nil
+        }
+        stopGlide()
+        applyDirect()
+        if was && directExcept == nil { web?.endEditing(true) }
+    }
+
+    private func applyDirect() {
+        let on = directExcept != nil && visible
+        backing.isUserInteractionEnabled = on
+        web?.isUserInteractionEnabled = on
+    }
+
+    /// The host asks this first for every touch. nil = the app's, as usual.
+    func hit(_ p: CGPoint, with event: UIEvent?) -> UIView? {
+        guard let col = directExcept, visible, let web, let host, !col.contains(p) else { return nil }
+        // Above the browser's top edge (behind the clock) there is nothing to
+        // touch, and the app isn't to have it either.
+        return web.hitTest(web.convert(p, from: host), with: event) ?? backing
+    }
 
     // MARK: On / off
 
@@ -201,6 +260,7 @@ final class ScrayCover: NSObject, WKNavigationDelegate, WKUIDelegate {
     /// knows better than the page where it is.
     func turnOn(url: String, visible: Bool, links: Bool, media: Bool) {
         guard let host else { return }
+        let linksChanged = links != self.links
         self.links = links
         if backing.superview == nil {
             host.insertSubview(backing, at: 0)
@@ -214,8 +274,13 @@ final class ScrayCover: NSObject, WKNavigationDelegate, WKUIDelegate {
             self.media = media
             makeWeb()
             if let target { go(target) }
+        } else if linksChanged, let web {
+            // For the pages to come, and the one that is up.
+            addScripts(to: web.configuration.userContentController)
+            js("allow(\(links),\(media))")
         }
         self.visible = visible
+        applyDirect()
         backing.isHidden = !visible
         web?.setAllMediaPlaybackSuspended(!visible, completionHandler: nil)
         setAppClear(visible)
@@ -223,7 +288,7 @@ final class ScrayCover: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     func turnOff() {
-        stopGlide()
+        setDirect(nil)
         dropWeb()
         visible = false
         backing.removeFromSuperview()
@@ -273,17 +338,14 @@ final class ScrayCover: NSObject, WKNavigationDelegate, WKUIDelegate {
         config.preferences.javaScriptCanOpenWindowsAutomatically = true
         // As the in-app browser: reads as ordinary Mobile Safari.
         config.applicationNameForUserAgent = "Version/17.0 Mobile/15E148 Safari/604.1"
-        config.userContentController.addUserScript(
-            WKUserScript(source: Self.touchJS, injectionTime: .atDocumentStart,
-                         forMainFrameOnly: false, in: Self.world))
-        config.userContentController.addUserScript(
-            WKUserScript(source: media ? Self.mediaOnJS : Self.mediaOffJS, injectionTime: .atDocumentStart,
-                         forMainFrameOnly: false, in: .page))
+        addScripts(to: config.userContentController)
 
         let w = WKWebView(frame: backing.bounds, configuration: config)
         w.navigationDelegate = self
         w.uiDelegate = self
-        w.isUserInteractionEnabled = false
+        w.isUserInteractionEnabled = directExcept != nil
+        // A long press on a link would otherwise peek at it, links off or not.
+        w.allowsLinkPreview = false
         w.scrollView.contentInsetAdjustmentBehavior = .never
         w.scrollView.scrollsToTop = false
         backing.addSubview(w)
@@ -294,6 +356,14 @@ final class ScrayCover: NSObject, WKNavigationDelegate, WKUIDelegate {
             w.observe(\.themeColor) { [weak self] _, _ in DispatchQueue.main.async { self?.tintBacking() } },
             w.observe(\.underPageBackgroundColor) { [weak self] _, _ in DispatchQueue.main.async { self?.tintBacking() } }
         ]
+    }
+
+    private func addScripts(to c: WKUserContentController) {
+        c.removeAllUserScripts()
+        c.addUserScript(WKUserScript(source: Self.touchJS + "\nwindow.__scrayCover.allow(\(links),\(media));",
+                                     injectionTime: .atDocumentStart, forMainFrameOnly: false, in: Self.world))
+        c.addUserScript(WKUserScript(source: media ? Self.mediaOnJS : Self.mediaOffJS,
+                                     injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page))
     }
 
     // MARK: Going places
@@ -482,7 +552,36 @@ final class ScrayCover: NSObject, WKNavigationDelegate, WKUIDelegate {
         // A bare # or javascript: is a button dressed as a link.
         return h === null || !(h.trim() === '#' || /^\\s*javascript:/i.test(h));
       }
+      // What the COL panel allows, for touches the browser gets for itself (app
+      // touch off). Passed on to the frames inside.
+      var links = false, media = false;
+      function allow(l, m) {
+        links = l; media = m;
+        for (var i = 0; i < window.frames.length; i++) {
+          try { window.frames[i].postMessage({ __scrayCoverAllow: 1, links: l, media: m }, '*'); } catch (e) {}
+        }
+      }
+      function refuse(e) {
+        if (links && media) return;
+        var el = (e.composedPath && e.composedPath()[0]) || e.target;
+        if (el && el.nodeType === 3) el = el.parentElement;
+        if (!el || el.nodeType !== 1) return;
+        var stop = (!media && find(el, 'video, audio, object, embed')) || (!links && e.type === 'click' && isLink(el));
+        if (!stop) return;
+        e.stopImmediatePropagation();
+        // Not touchstart or touchmove: a scroll may begin on a video.
+        if (e.cancelable && (e.type === 'click' || e.type === 'touchend')) e.preventDefault();
+      }
+      ['click', 'touchstart', 'touchend', 'pointerdown', 'pointerup', 'mousedown', 'mouseup'].forEach(function (t) {
+        window.addEventListener(t, refuse, { capture: true, passive: t === 'touchstart' });
+      });
+      // Pinched in, what is on screen starts part-way across the page.
+      function pinned(x, y) {
+        var v = window === window.top && window.visualViewport;
+        return v ? [x + v.offsetLeft, y + v.offsetTop] : [x, y];
+      }
       function tap(x, y, links, media) {
+        var at = pinned(x, y); x = at[0]; y = at[1];
         var el = under(x, y);
         if (!el) return;
         if (el.tagName === 'IFRAME' || el.tagName === 'FRAME') {
@@ -503,8 +602,9 @@ final class ScrayCover: NSObject, WKNavigationDelegate, WKUIDelegate {
       }
       function scroll(x, y, dx, dy, first) {
         if (first) {
+          var at = pinned(x, y);
           scroller = null;
-          for (var el = under(x, y); el; el = up(el)) {
+          for (var el = under(at[0], at[1]); el; el = up(el)) {
             if (el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY)) { scroller = el; break; }
           }
         }
@@ -512,11 +612,13 @@ final class ScrayCover: NSObject, WKNavigationDelegate, WKUIDelegate {
       }
       window.addEventListener('message', function (e) {
         var d = e.data;
-        if (!d || d.__scrayCoverTap !== 1 || window === window.top || e.source !== window.parent) return;
+        if (!d || !(d.__scrayCoverTap === 1 || d.__scrayCoverAllow === 1)
+            || window === window.top || e.source !== window.parent) return;
         e.stopImmediatePropagation();
+        if (d.__scrayCoverAllow === 1) { allow(!!d.links, !!d.media); return; }
         tap(d.x, d.y, !!d.links, !!d.media);
       }, true);
-      window.__scrayCover = { tap: tap, scroll: scroll };
+      window.__scrayCover = { tap: tap, scroll: scroll, allow: allow };
     })();
     """
 

@@ -214,6 +214,17 @@ class ScrayNativeView: ExpoView, WKScriptMessageHandler, WKUIDelegate, WKNavigat
         cover?.layout()
     }
 
+    /// App touch off (native 15.258): the browser's touches, bar the COL panel's.
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        cover?.hit(point, with: event) ?? super.hitTest(point, with: event)
+    }
+
+    /// A new page hasn't said where its COL panel is yet, so the app takes its
+    /// touches back until it does - never a dead screen with no way out.
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        cover?.setDirect(nil)
+    }
+
     private func makeCover() -> ScrayCover {
         if let cover { return cover }
         let made = ScrayCover(host: self, app: webView)
@@ -520,6 +531,13 @@ class ScrayNativeView: ExpoView, WKScriptMessageHandler, WKUIDelegate, WKNavigat
             cover.askAddress(over: top) { [weak self] went in
                 self?.resolve(id: id, result: ["went": went])
             }
+        // { on, x, y, w, h }: app touch off, and the COL panel's box (15.258).
+        case "coverDirect":
+            let d = payload as? [String: Any] ?? [:]
+            func n(_ k: String) -> CGFloat { CGFloat((d[k] as? NSNumber)?.doubleValue ?? 0) }
+            cover?.setDirect(d["on"] as? Bool ?? false
+                ? CGRect(x: n("x"), y: n("y"), width: n("w"), height: n("h")) : nil)
+            resolve(id: id, result: ["success": true])
         case "coverCmd":
             cover?.command((payload as? [String: Any])?["cmd"] as? String ?? "")
             resolve(id: id, result: ["success": true])
@@ -621,6 +639,7 @@ class ScrayNativeView: ExpoView, WKScriptMessageHandler, WKUIDelegate, WKNavigat
     /// indistinguishable from "it ground to a halt". Reload instead, which is
     /// what a restart was doing anyway (13.180).
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        cover?.setDirect(nil)
         webView.reload()
     }
 

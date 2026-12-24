@@ -19,6 +19,7 @@ class HostView: UIView, WKScriptMessageHandler {
   }
   required init?(coder: NSCoder) { fatalError() }
   override func layoutSubviews() { webView.frame = bounds; cover?.layout() }
+  override func hitTest(_ p: CGPoint, with e: UIEvent?) -> UIView? { cover?.hit(p, with: e) ?? super.hitTest(p, with: e) }
   func userContentController(_ u: WKUserContentController, didReceive m: WKScriptMessage) {
     guard let b = m.body as? [String: Any], let id = b["id"] as? String, let action = b["action"] as? String else { return }
     let d = b["payload"] as? [String: Any] ?? [:]
@@ -31,6 +32,9 @@ class HostView: UIView, WKScriptMessageHandler {
       resolve(id, cover?.stateInfo ?? [:])
     case "coverAddress":
       cover?.askAddress(over: window!.rootViewController!) { [weak self] w in self?.resolve(id, ["went": w]) }
+    case "coverDirect":
+      func n(_ k: String) -> CGFloat { CGFloat((d[k] as? NSNumber)?.doubleValue ?? 0) }
+      cover?.setDirect(d["on"] as? Bool ?? false ? CGRect(x: n("x"), y: n("y"), width: n("w"), height: n("h")) : nil); resolve(id, [:])
     case "coverCmd": cover?.command(d["cmd"] as? String ?? ""); resolve(id, ["success": true])
     default: send("window._scrayReject('\(id)', 'Unknown action: \(action)');")
     }

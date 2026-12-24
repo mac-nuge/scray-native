@@ -26,11 +26,22 @@ final class T: XCTestCase {
     app.launch(); sleep(15); press("GRY"); press("Cover: Shot")
     let f = app.alerts.textFields.firstMatch; XCTAssertTrue(f.waitForExistence(timeout: 60))
     f.typeText(XCUIKeyboardKey.delete.rawValue + "http://localhost:8099/.covercheck/site/t.html"); app.alerts.buttons["Go"].tap(); sleep(45)
-    press("App touch on"); note("app-off")
-    at(60, 100).tap(); sleep(1)
-    drag("drag-off"); note("flick-off"); at(60, 600).press(forDuration: 0.02, thenDragTo: at(60, 300), withVelocity: .fast, thenHoldForDuration: 0); sleep(3)
-    drag("drag-row-off"); note("drag-from-bottom-row"); at(60, 790).press(forDuration: 0.05, thenDragTo: at(60, 590), withVelocity: .slow, thenHoldForDuration: 0.3); sleep(2)
-    press("WEB"); press("App touch off"); note("app-on-again"); at(200, 330).tap(); sleep(1)
-    drag("drag-on"); note("done")
+    note("col-taps-shared"); press("Links off"); press("Links on"); press("Links off"); press("Links on"); press("App touch on")
+    note("DIRECT"); at(60, 330).tap(); sleep(2)   // off the panel: closes it. y 330 = page 268, the video
+    note("d-button"); at(60, 100).tap(); sleep(1)
+    note("d-link-off"); at(60, 160).tap(); sleep(2)
+    note("d-jsnav-off"); at(60, 220).tap(); sleep(2)
+    note("d-video-off"); at(60, 290).tap(); sleep(2)
+    note("d-iframe"); at(60, 400).tap(); sleep(2)
+    note("d-spa-off"); at(60, 565).tap(); sleep(2)
+    note("d-type"); at(60, 505).tap(); sleep(3); app.typeText("hello"); sleep(2)
+    note("d-col-with-keyboard-hidden"); app.typeText(XCUIKeyboardKey.return.rawValue); sleep(2)
+    drag("d-drag"); 
+    note("d-col"); press("WEB"); press("Links off"); press("Media off"); sleep(20); note("d-allowed"); at(60, 330).tap(); sleep(2)
+    note("d-video-on"); at(60, 290).tap(); sleep(3)
+    note("d-pinch"); app.webViews.firstMatch.pinch(withScale: 2, velocity: 2); sleep(3)
+    app.webViews.firstMatch.pinch(withScale: 0.3, velocity: -2); sleep(3)
+    note("shared-again"); press("WEB"); press("App touch off"); at(200, 330).tap(); sleep(1); drag("s-drag")
+    note("s-link-on"); at(60, 160).tap(); sleep(3); note("done")
   }
 }

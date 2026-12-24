@@ -7,6 +7,9 @@
 // stay as they are; "Floating Menu" is the name to use in conversation.
 // Purely visual — no app logic is touched.
 //
+// Native only: the WEB COVER (native 15.256) puts a basic browser in the
+// screenshot's place - see that heading in build(), and ScrayCover.swift.
+//
 //  1. Recolours the page via backdrop-filter, cycling Colour -> Greyscale ->
 //     Invert -> Grey+Invert. backdrop-filter is used rather than an ancestor
 //     `filter` so nothing becomes a containing block and position:fixed keeps
@@ -167,7 +170,13 @@
   const PRESETS_INCLUDE_MODE = false;
 
   // First-ever-load defaults.
-  const DEFAULTS = { shot: 0, page: 100, mode: 'grey', open: null };
+  // cover/web/url/links/media are the web cover's (native 15.256): which cover is
+  // on ('shot' or 'web'), the browser's opacity, where it is, and whether its
+  // links and media work.
+  const DEFAULTS = { shot: 0, page: 100, mode: 'grey', open: null,
+                     cover: 'shot', web: 50, url: '', links: false, media: false };
+  // Where the web cover starts if no address has been given yet.
+  const WEB_COVER_START = 'https://www.google.com/';
   const REMEMBER = true;
   const STORAGE_KEY = 'scray_disguise_state';
   const PRESET_STORAGE_KEY = 'scray_disguise_presets';
@@ -297,6 +306,11 @@
         state.mode = saved.grey ? 'grey' : 'colour';   // migrate the old boolean
       }
       if (typeof saved.open === 'boolean') state.open = saved.open;
+      if (saved.cover === 'web') state.cover = 'web';
+      if (Number.isFinite(saved.web)) state.web = Math.min(Math.max(saved.web, 0), 100);
+      if (typeof saved.url === 'string') state.url = saved.url;
+      state.links = saved.links === true;
+      state.media = saved.media === true;
     } catch (e) { /* ignore malformed state */ }
   }
   // Collapsed by default on every viewport. Desktop used to open expanded,
@@ -364,6 +378,39 @@
   z-index: -1;
   background: ${BACKDROP_COLOUR};
 }
+/* ⚙️ THE WEB COVER (native 15.256). The browser is a native view BEHIND this page
+   (ScrayCover.swift), so while it shows, the page has to be something you can
+   see through:
+     - the screenshot layer, with its white backdrop, steps aside;
+     - <html> takes an all-but-clear colour. Left without one, the canvas borrows
+       <body>'s background and paints it at full strength whatever body's opacity;
+     - body::before is the sheet of white the page used to get from the backdrop.
+       It is inside body, so it fades with the page, which is what makes the Web
+       slider an even mix of the two. FLS's black ::before outranks it. */
+html.scray-web-cover { background: rgba(255, 255, 255, 0.004) !important; }
+html.scray-web-cover #scrayDisguiseBack { visibility: hidden; }
+html.scray-web-cover body::before {
+  content: '';
+  position: fixed; inset: -200px;   /* past the edges, to reach behind the clock and notch */
+  background: ${BACKDROP_COLOUR};
+  z-index: -1;
+  pointer-events: none;
+}
+#scrayDisguiseBody [hidden] { display: none !important; }
+#scrayDisguiseBody .scray-cover-btn {
+  flex: 0 0 auto;
+  width: 100%; min-width: 0;
+  padding: 6px 4px; margin: 0;
+  border: 1px solid #c9c9c9; border-radius: 6px;
+  background: #f2f2f2; color: #6b6b6b;
+  font: inherit; cursor: pointer;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+#scrayDisguiseBody .scray-cover-btn.is-on {
+  background: #6b6b6b; border-color: #6b6b6b; color: #ffffff;
+}
+.scray-cover-btns { display: flex; gap: 4px; }
+#scrayDisguiseBody .scray-cover-btns .scray-cover-btn { flex: 1 1 0; }
 #scrayDisguiseTint,
 #scrayDisguiseShot {
   position: absolute; inset: 0;
@@ -1387,10 +1434,72 @@
     // Real opacity on <body>, so lowering it reveals the screenshot underneath.
     // Cleared entirely at 100 rather than set to 1, to avoid leaving the whole
     // page in its own compositing layer for nothing.
+    let pageLocked = false;    // the lock screen is up - see syncLock
     function renderPage() {
-      const v = state.page / 100;
+      const web = webShowing();
+      document.documentElement.classList.toggle('scray-web-cover', web);
+      // Never quite 0 over the browser: the page still has to take the touches,
+      // and iOS stops sending them to a layer below 1%.
+      const v = pageLocked ? 1
+        : web ? Math.max(0.011, 1 - state.web / 100)
+        : webOn() ? 1 : state.page / 100;
       document.body.style.opacity = v >= 1 ? '' : String(v);
     }
+
+    // ---- The web cover (native 15.256) -------------------------------------
+    // A basic browser in place of the screenshot. It is a native view behind the
+    // page (ScrayCover.swift) - a frame in here couldn't do it, since most sites
+    // refuse to be framed. This side owns the switches and the fade; the browser
+    // follows the same touches natively. Native only.
+    let webReady = false;      // the app has said the browser is there
+    let webCanGoBack = false;
+    let webError = '';
+    const canWebCover = IS_NATIVE && !!(window.ScrayBridge && window.ScrayBridge.coverSet);
+
+    function webOn() { return canWebCover && state.cover === 'web'; }
+    function webShowing() { return webOn() && webReady && state.web > 0; }
+
+    // Tells the app what the switches say. asked = Mac just tapped the switch,
+    // so a failure is worth a message; at load it quietly shows the screenshot.
+    function syncWeb(asked) {
+      if (!canWebCover) return Promise.resolve(false);
+      const on = webOn();
+      return window.ScrayBridge.coverSet({
+        on: on, visible: state.web > 0, url: state.url || WEB_COVER_START,
+        links: state.links, media: state.media
+      }).then(info => {
+        webReady = on;
+        if (on) window.scrayCoverState(info);
+        renderCover();
+        return on;
+      }).catch(err => {
+        webReady = false;
+        const old = /unknown action/i.test(String(err && err.message));
+        console.warn('Disguise: web cover unavailable', err);
+        if (on) {
+          state.cover = 'shot';
+          if (asked) {
+            save();
+            alert(old ? 'The web cover needs a newer build of the app. Build and install the IPA, then try again.'
+                      : 'The web cover could not start: ' + ((err && err.message) || err));
+          }
+        }
+        renderCover();
+        return false;
+      });
+    }
+
+    // The browser moved, or couldn't. Called from ScrayNativeView.swift.
+    window.scrayCoverState = function (info) {
+      if (!info) return;
+      webCanGoBack = !!info.canGoBack;
+      webError = info.error || '';
+      if (info.url && /^https?:/i.test(info.url) && info.url !== state.url) {
+        state.url = info.url;
+        save();
+      }
+      renderCover();
+    };
 
     function renderMode() {
       lastFilter = null;      // force a write on mode change
@@ -1445,6 +1554,73 @@
 
     const shotRow = makeRow('Shot', 'shot', renderShot);
     const pageRow = makeRow('Page', 'page', renderPage);
+
+    // The web cover's controls. The Web slider is the whole mix - 0 is just the
+    // app, 100 just the browser - so Shot and Page step aside while it is on.
+    let webWasShown = state.web > 0;
+    const webRow = makeRow('Web', 'web', () => {
+      renderPage();
+      if ((state.web > 0) !== webWasShown) { webWasShown = state.web > 0; syncWeb(); }
+    });
+    function coverBtn(text, title, onTap) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'scray-cover-btn';
+      b.textContent = text;
+      b.title = title;
+      b.addEventListener('click', onTap);
+      return b;
+    }
+    const askAddress = () => window.ScrayBridge.coverAddress()
+      .catch(err => console.warn('Disguise: address box failed', err));
+    const coverSwitch = coverBtn('', 'What covers the app', () => {
+      const firstTime = !state.url;
+      state.cover = state.cover === 'web' ? 'shot' : 'web';
+      if (state.cover === 'web' && state.web === 0) {
+        state.web = DEFAULTS.web;   // switched on, so show something
+        webWasShown = true;
+        webRow.range.value = String(state.web);
+        webRow.val.textContent = state.web + '%';
+      }
+      save();
+      renderCover();
+      syncWeb(true).then(on => { if (on && firstTime) askAddress(); });
+    });
+    const addressBtn = coverBtn('', 'Go to a web page', askAddress);
+    const webBtns = document.createElement('div');
+    webBtns.className = 'scray-cover-btns';
+    const backBtn = coverBtn('\u2039', 'Back', () => window.ScrayBridge.coverCmd('back').catch(() => {}));
+    const reloadBtn = coverBtn('\u21BB', 'Reload', () => window.ScrayBridge.coverCmd('reload').catch(() => {}));
+    webBtns.append(backBtn, reloadBtn);
+    const allowBtns = document.createElement('div');
+    allowBtns.className = 'scray-cover-btns';
+    const linksBtn = coverBtn('', 'Whether taps follow links on the web page', () => {
+      state.links = !state.links; save(); renderCover(); syncWeb();
+    });
+    const mediaBtn = coverBtn('', 'Whether video and sound play on the web page (reloads it)', () => {
+      state.media = !state.media; save(); renderCover(); syncWeb();
+    });
+    allowBtns.append(linksBtn, mediaBtn);
+
+    function renderCover() {
+      const on = webOn();
+      coverSwitch.hidden = !canWebCover;
+      coverSwitch.textContent = on ? 'Cover: Web' : 'Cover: Shot';
+      coverSwitch.classList.toggle('is-on', on);
+      shotRow.row.hidden = pageRow.row.hidden = on;
+      [webRow.row, addressBtn, webBtns, allowBtns].forEach(el => { el.hidden = !on; });
+      let label = state.url || WEB_COVER_START;
+      try { const u = new URL(label); label = u.host.replace(/^www\./, '') + (u.pathname === '/' ? '' : u.pathname); }
+      catch (e) { /* show it as it is */ }
+      addressBtn.textContent = webError ? '\u26A0 ' + webError : label;
+      backBtn.disabled = !webCanGoBack;
+      backBtn.style.opacity = webCanGoBack ? '' : '0.4';
+      linksBtn.textContent = state.links ? 'Links on' : 'Links off';
+      linksBtn.classList.toggle('is-on', state.links);
+      mediaBtn.textContent = state.media ? 'Media on' : 'Media off';
+      mediaBtn.classList.toggle('is-on', state.media);
+      renderPage();
+    }
     // ⚙️ NAV — the colour panel doubles as this app's navigation. Add a line
     // to add a destination. The page you are already on renders as a plain
     // label rather than a link.
@@ -1494,8 +1670,10 @@
     });
     bodyWrap.appendChild(navWrap);
 
+    bodyWrap.appendChild(coverSwitch);
     bodyWrap.appendChild(shotRow.row);
     bodyWrap.appendChild(pageRow.row);
+    [webRow.row, addressBtn, webBtns, allowBtns].forEach(el => bodyWrap.appendChild(el));
     bodyWrap.appendChild(modeBtn);
 
     // ---- Presets ----
@@ -1561,6 +1739,7 @@
         chips[d].classList.toggle('is-set', !!p);
         chips[d].title = p
           ? `${isMobile() ? '' : modifierLabel()}${d} → Shot ${p.shot}% / Page ${p.page}%`
+            + (Number.isFinite(p.web) ? ` / Web ${p.web}%` : '')
             + (PRESETS_INCLUDE_MODE && p.mode ? ` / ${MODE_LABEL[p.mode] || p.mode}` : '')
             + ` — ${clearHint}`
           : `${isMobile() ? 'Slot ' : modifierLabel()}${d} — unassigned`;
@@ -1574,7 +1753,16 @@
     }
 
     function assignTo(d) {
+      // A slot keeps both covers' settings, so saving one under the web cover
+      // doesn't disturb what it does for the screenshot, or the other way.
+      const was = presets[d];
       const p = { shot: state.shot, page: state.page };
+      if (webOn()) {
+        if (was) { p.shot = was.shot; p.page = was.page; }
+        p.web = state.web;
+      } else if (was && Number.isFinite(was.web)) {
+        p.web = was.web;
+      }
       if (PRESETS_INCLUDE_MODE) p.mode = state.mode;
       presets[d] = p;
       savePresets();
@@ -1585,6 +1773,16 @@
     function applyPreset(d) {
       const p = presets[d];
       if (!p) return;
+      if (webOn()) {
+        // A slot from before the web cover: as see-through as it made the page.
+        state.web = Number.isFinite(p.web) ? p.web : (p.shot > 0 ? 100 - p.page : 0);
+        webRow.range.value = String(state.web);
+        webRow.val.textContent = state.web + '%';
+        if ((state.web > 0) !== webWasShown) { webWasShown = state.web > 0; syncWeb(); }
+        renderPage();
+        save();
+        return;
+      }
       state.shot = p.shot;
       state.page = p.page;
       if (PRESETS_INCLUDE_MODE && p.mode && MODE_FILTER[p.mode] !== undefined) state.mode = p.mode;
@@ -1881,7 +2079,16 @@
 
     applyShot(currentShot);
     renderShot();
-    renderPage();
+    renderCover();   // draws the page's opacity too
+    if (canWebCover) {
+      // Touches on this row are for the row: the browser sits them out. The
+      // strip of corner buttons counts, since none of it is the page.
+      dock.addEventListener('touchstart', () => {
+        if (webShowing()) window.ScrayBridge.coverCmd('hold').catch(() => {});
+      }, { passive: true, capture: true });
+      // The browser outlives a page change (Bookmarks) and stays where it was.
+      if (webOn()) syncWeb();
+    }
     renderMode();
     renderOpen();
     renderChips();
@@ -2024,8 +2231,8 @@
         const locked = getComputedStyle(lock).display !== 'none';
         root.style.display = locked ? 'none' : 'block';
         backRoot.style.display = locked ? 'none' : 'block';
-        if (locked) document.body.style.opacity = '';
-        else renderPage();
+        pageLocked = locked;
+        renderPage();
       };
       syncLock();
       new MutationObserver(syncLock).observe(lock, {
@@ -2035,7 +2242,7 @@
     }
 
     console.log(`✓ Disguise layer mounted (${currentShot ? currentShot.src : 'no screenshot'}, `
-      + `${state.mode}, ${isMobile() ? 'mobile' : 'desktop'})`);
+      + `${state.mode}, ${isMobile() ? 'mobile' : 'desktop'}${webOn() ? ', web cover' : ''})`);
   }
 
   if (document.readyState === 'loading') {

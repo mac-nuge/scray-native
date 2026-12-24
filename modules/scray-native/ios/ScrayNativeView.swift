@@ -200,8 +200,30 @@ class ScrayNativeView: ExpoView, WKScriptMessageHandler, WKUIDelegate, WKNavigat
         ScrayMemoryStats.shared.start()
     }
 
+    /// The web cover behind the page (native 15.256) - see ScrayCover.swift.
+    /// Made the first time the COL panel turns it on.
+    private var cover: ScrayCover?
+
     override func layoutSubviews() {
         webView.frame = bounds
+        cover?.layout()
+    }
+
+    override func safeAreaInsetsDidChange() {
+        super.safeAreaInsetsDidChange()
+        cover?.layout()
+    }
+
+    private func makeCover() -> ScrayCover {
+        if let cover { return cover }
+        let made = ScrayCover(host: self, app: webView)
+        made.onState = { [weak self] info in
+            guard let data = try? JSONSerialization.data(withJSONObject: info),
+                  let json = String(data: data, encoding: .utf8) else { return }
+            self?.webView.evaluateJavaScript("window.scrayCoverState && window.scrayCoverState(\(json));")
+        }
+        cover = made
+        return made
     }
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
@@ -477,6 +499,30 @@ class ScrayNativeView: ExpoView, WKScriptMessageHandler, WKUIDelegate, WKNavigat
             #else
             reject(id: id, error: "Unknown action: vlcPlay")
             #endif
+        // ---- The web cover (native 15.256) - see ScrayCover.swift ----
+        // { on, visible, url, links, media }. url only matters the first time.
+        case "coverSet":
+            let d = payload as? [String: Any] ?? [:]
+            if d["on"] as? Bool ?? false {
+                makeCover().turnOn(url: d["url"] as? String ?? "",
+                                   visible: d["visible"] as? Bool ?? true,
+                                   links: d["links"] as? Bool ?? false,
+                                   media: d["media"] as? Bool ?? false)
+            } else {
+                cover?.turnOff()
+            }
+            resolve(id: id, result: cover?.stateInfo ?? [String: Any]())
+        case "coverAddress":
+            guard let cover, let top = topViewController() else {
+                resolve(id: id, result: ["went": false])
+                return
+            }
+            cover.askAddress(over: top) { [weak self] went in
+                self?.resolve(id: id, result: ["went": went])
+            }
+        case "coverCmd":
+            cover?.command((payload as? [String: Any])?["cmd"] as? String ?? "")
+            resolve(id: id, result: ["success": true])
         case "memoryStats":
             // Performance monitor by the console (13.180).
             resolve(id: id, result: ScrayMemoryStats.shared.snapshot())

@@ -4,6 +4,17 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### picker 15.174 / native 15.260 / browse 15.719 — test: performers in Stash get
+<!-- 2026-12-25T14:56Z -->
+- **Asked:** in Stash get, also be able to add performers, as a reminder to explore their catalogue.
+- **Adding:** **+ Stash get** is on every performer's page, in the apps' Stash button and in Explorer's profiles. It reads *In Stash get* once they're on the list, and a tap takes them off.
+- **The list** starts with *Performers to explore*: picture (blurred like the covers), scenes on StashDB when added, and how many are in the library. **Explore** opens their page and Back (Explorer: Close) returns to the list. **Explored** moves them to a collapsed section and can be undone; **Remove** takes two taps, as for scenes. Hide got leaves out explored performers too. The Stash home line counts both kinds.
+- **Explorer** also has **+ Performer…** in the dialog, which opens the performer search over it. Its *hide male performers* box applies to this list too.
+- **Explored is by hand only:** opening their page doesn't tick them off, and nothing in the library does either.
+- **Server:** a table of their own, `stash_get_performers`, made on first use, and three more ops on `stash_get`. Every answer now carries `performers` beside `items`, which older app versions ignore. The apps show no performer button until that api.php is live.
+- **Tested:** the real `stash_get` action on a stand-in database; the apps' file (both copies) and Explorer in headless Chrome with stand-in StashDB answers: add, list, explore and back, explored and undo, hide, remove, an older api.php. Not run on the phone or against StashDB.
+- **Files:** picker `scray-stash-nav.js`, `VERSION`; native `assets/web/scray-stash-nav.js`, `assets/web/VERSION`; browse `api.php`, `explorer.html`, `scray-stash-get.js`, `scray-stash-profiles.js`, `VERSION.txt`. Web only, no IPA build.
+
 ### native 15.259 — test: forward button for web cover
 <!-- 2026-12-24T19:52Z -->
 - **Asked:** basic navigation (back and forward) in the browser cover, and the ability to input text.

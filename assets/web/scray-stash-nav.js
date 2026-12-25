@@ -1,4 +1,6 @@
 // scray-stash-nav.js — the Stash modal's own StashDB navigator
+// picker 15.174 / native 15.260 (browse 15.719): performers on the Stash get list too, as a reminder to look through their
+// scenes - + Stash get on a performer's page, and a Performers to explore section at the top of the list.
 // picker 15.141 / native 15.194 (browse 15.372): the profile's In library button has a third state, Not in library (the scenes
 // none of your files are); result lists sort by In library (studio + cast you have most of); and a
 // Stash get list on the home view, kept on the server, filled from + Stash get on any scene card.
@@ -1467,6 +1469,7 @@ mark.ssn-hl.ssn-hl-s { background: #ffb3d6; }
           '<div class="ssn-btnrow">' +
             (typeof window.scrayAddTagFilter === 'function'
               ? '<button type="button" class="ssn-filter" data-filter>&#8853; Filter by this performer</button>' : '') +
+            getPerfBtn(p) +
             '<button type="button" class="ssn-ext" data-ext="' + esc(p.stash_url) + '">stashdb.org &#8599;</button>' +
           '</div>';
       } else if (e.busy) {
@@ -1672,7 +1675,7 @@ mark.ssn-hl.ssn-hl-s { background: #ffb3d6; }
     function libRepaint() {
       const e = top();
       if (finished || !e) return;
-      if (['main', 'sub', 'with', 'rfs', 'rfp'].some(d => e[DD[d].open]) || e.sort === 'lib') paint(false, true);
+      if (['main', 'sub', 'with', 'rfs', 'rfp'].some(d => e[DD[d].open]) || e.sort === 'lib' || e.type === 'get') paint(false, true);
     }
     function libWant(kind, names) {
       const need = [];
@@ -1801,10 +1804,14 @@ mark.ssn-hl.ssn-hl-s { background: #ffb3d6; }
     // scene card saves it, the Stash home view opens the list, and a scene can
     // be marked got or taken off. Every call answers with the whole list.
     let getItems = [];
+    // Performers to explore (picker 15.174 / native 15.260, browse 15.719); null until an api.php that knows them has answered.
+    let getPerfs = null;
+    const getPerfHas = (id) => (getPerfs || []).some(x => x.id === id);
     let getReady = false, getLoading = false, getErr = '';
     const getHas = (id) => getItems.some(x => x.stash_id === id);
     const getApi = (body) => api('stash_get', { method: 'POST', body })
-      .then(r => { getItems = (r && r.items) || []; getReady = true; getErr = ''; return r; });
+      .then(r => { getItems = (r && r.items) || []; getPerfs = r && Array.isArray(r.performers) ? r.performers : null; getReady = true; getErr = '';
+        if (getPerfs && (top() || {}).type === 'get') libWant('performer', getPerfs.map(p => p.name)); return r; });
     function getLoad() {
       if (getReady || getLoading) return;
       getLoading = true;
@@ -1820,6 +1827,36 @@ mark.ssn-hl.ssn-hl-s { background: #ffb3d6; }
         getApi({ op: 'list' }).catch(() => {}).finally(() => { if (!finished) paint(false, true); });
       }
       push({ type: 'get' });
+      if (getPerfs) libWant('performer', getPerfs.map(p => p.name));
+    }
+    /** + Stash get on a performer's page. */
+    const getPerfBtn = (p) => {
+      if (!p || !p.id || !getPerfs) return '';
+      const has = getPerfHas(p.id);
+      return '<button type="button" class="ssn-getb' + (has ? ' on' : '') + '" data-getperf title="' +
+        (has ? 'On your Stash get list - tap to take them off' : 'Add to your Stash get list, as a reminder to look through their scenes') + '">' +
+        (has ? '&#10003; In Stash get' : '&#43; Stash get') + '</button>';
+    };
+    function getTogglePerf(btn) {
+      const e = top();
+      const p = e && e.type === 'performer' && e.data && e.data.performer;
+      if (!p || !p.id || btn.disabled) return;
+      btn.disabled = true;
+      getApi(getPerfHas(p.id) ? { op: 'remove_performer', performer_id: p.id }
+        : { op: 'add_performer', performer: { id: p.id, name: p.name, disambiguation: p.disambiguation, gender_short: p.gender_short,
+            image: p.image, stash_url: p.stash_url, scene_count: p.scene_count } })
+        .then(() => { if (!finished) paint(false, true); })
+        .catch(err => {
+          btn.disabled = false;
+          btn.textContent = 'Could not save';
+          btn.title = (err && err.message) || String(err);
+          setTimeout(() => { if (!finished) paint(false, true); }, 2500);
+        });
+    }
+    function getExplored(id, explored) {
+      getApi({ op: 'explored', performer_id: id, explored })
+        .catch(err => { getErr = (err && err.message) || String(err); })
+        .finally(() => { if (!finished) paint(false, true); });
     }
     // picker 15.149 / native 15.209 Hide got: leaves the got scenes out of the list view - they stay on the list, and the
     // switch is remembered.
@@ -1869,15 +1906,17 @@ mark.ssn-hl.ssn-hl-s { background: #ffb3d6; }
         }, 3000);
         return;
       }
-      getApi({ op: 'remove', stash_id: btn.dataset.getrm })
+      getApi(btn.dataset.rmperf ? { op: 'remove_performer', performer_id: btn.dataset.getrm } : { op: 'remove', stash_id: btn.dataset.getrm })
         .catch(err => { getErr = (err && err.message) || String(err); })
         .finally(() => { if (!finished) paint(false, true); });
     }
     /** The row on the Stash home view, under the find box and Stash hunt. */
     function getRowHtml() {
       const n = getItems.filter(x => !x.got_at).length;
+      const np = (getPerfs || []).filter(x => !x.done_at).length;
       return '<div class="ssn-get-row"><button type="button" class="ssn-get-go" data-getopen>&#128229; Stash get</button>' +
-        '<span>' + (getReady && n ? n + ' scene' + (n === 1 ? '' : 's') + ' to get' : 'Scenes you save to get later') + '</span></div>';
+        '<span>' + (getReady && (n || np) ? [n ? n + ' scene' + (n === 1 ? '' : 's') + ' to get' : '', np ? np + ' performer' + (np === 1 ? '' : 's') + ' to explore' : '']
+          .filter(Boolean).join(' &middot; ') : 'Scenes to get and performers to explore later') + '</span></div>';
     }
     function getViewHtml() {
       const todo = getItems.filter(x => !x.got_at);
@@ -1913,17 +1952,45 @@ mark.ssn-hl.ssn-hl-s { background: #ffb3d6; }
           '</div>' +
         '</div>';
       };
-      return '<div class="ssn-state"><span class="ssn-h">Stash get' + (getReady ? ' &middot; ' + todo.length + ' to get' : '') + '</span></div>' +
+      // Performers to explore (picker 15.174 / native 15.260): their page opens from here, and Back returns to the list.
+      const pTodo = (getPerfs || []).filter(x => !x.done_at), pDone = (getPerfs || []).filter(x => x.done_at);
+      const nDone = done.length + pDone.length;
+      const perfCard = (p) => {
+        const lk1 = 'performer|' + lk(libName(p.name)), ln = libN('performer', p.name);
+        const sub = [p.disambiguation ? esc(p.disambiguation) : '',
+          p.scene_count != null ? p.scene_count + ' scene' + (p.scene_count === 1 ? '' : 's') + ' on StashDB' : '',
+          libCache.has(lk1) ? (ln ? ln + ' in your library' : 'none in your library') : ''].filter(Boolean).join(' &middot; ');
+        return '<div class="ssn-card">' +
+          '<div class="ssn-top">' +
+            (p.image
+              ? '<div class="ssn-cover ssn-pimg' + (revealAll ? ' shown' : '') + '" data-cover><img src="' + esc(p.image) + '" alt="" loading="lazy">' +
+                '<div class="ssn-veil">Tap 3 times</div></div>'
+              : '<div class="ssn-cover ssn-pimg none">no image</div>') +
+            '<div class="ssn-tt"><div class="ssn-title">' + esc(p.name) + '</div>' + (sub ? '<div class="ssn-sub">' + sub + '</div>' : '') + '</div>' +
+          '</div>' +
+          '<div class="ssn-foot">' +
+            '<button type="button" class="ssn-getb on" data-getgo="' + esc(p.id) + '" data-pname="' + esc(p.name) + '">Explore</button>' +
+            '<button type="button" class="ssn-getgot' + (p.done_at ? ' on' : '') + '" data-getexpl="' + esc(p.id) + '" data-val="' + (p.done_at ? '0' : '1') + '">' +
+              (p.done_at ? '&#10003; Explored - tap to undo' : 'Explored &#10003;') + '</button>' +
+            '<button type="button" class="ssn-getrm" data-getrm="' + esc(p.id) + '" data-rmperf="1">Remove</button>' +
+            (p.stash_url ? '<button type="button" class="ssn-ext" data-ext="' + esc(p.stash_url) + '">StashDB &#8599;</button>' : '') +
+          '</div>' +
+        '</div>';
+      };
+      return '<div class="ssn-state"><span class="ssn-h">Stash get' + (getReady ? ' &middot; ' + todo.length + ' to get' + (pTodo.length ? ' &middot; ' + pTodo.length + ' to explore' : '') : '') + '</span></div>' +
         // Unblur all (picker 15.148 / native 15.208): the one switch the other views have, so the saved
         // scenes' covers can be shown or hidden together here too.
         '<div class="ssn-btnrow ssn-topbar">' +
-          (getItems.some(x => x.got_at) ? '<button type="button" class="ssn-unblur ssn-hidegot' + (getHideGot ? ' on' : '') + '" data-hidegot title="' +
-            (getHideGot ? 'Show the scenes you have got' : 'Leave the scenes you have got out of the list') + '">' +
-            (getHideGot ? 'Show got (' + done.length + ')' : 'Hide got') + '</button>' : '') +
-          (getItems.some(x => x.cover) ? unblurBtn() : '') + '</div>' +
+          (nDone ? '<button type="button" class="ssn-unblur ssn-hidegot' + (getHideGot ? ' on' : '') + '" data-hidegot title="' +
+            (getHideGot ? 'Show what you have got or explored' : 'Leave what you have got or explored out of the list') + '">' +
+            (getHideGot ? 'Show got (' + nDone + ')' : 'Hide got') + '</button>' : '') +
+          (getItems.some(x => x.cover) || (getPerfs || []).some(x => x.image) ? unblurBtn() : '') + '</div>' +
         errHtml(getErr) +
         (!getReady && !getErr ? '<div class="ssn-state">Loading&hellip;</div>' : '') +
-        (getReady && !getItems.length ? '<div class="ssn-empty">Nothing saved yet. Tap &ldquo;+ Stash get&rdquo; on a scene in any result to keep it here.</div>' : '') +
+        (getReady && !getItems.length && !(getPerfs || []).length ? '<div class="ssn-empty">Nothing saved yet. Tap &ldquo;+ Stash get&rdquo; on a scene in any result, or on a performer&rsquo;s page, to keep it here.</div>' : '') +
+        (pTodo.length ? '<div class="ssn-h">Performers to explore &middot; ' + pTodo.length + '</div>' + pTodo.map(perfCard).join('') : '') +
+        (pDone.length && !getHideGot ? '<details class="ssn-getdone"><summary>Explored &middot; ' + pDone.length + '</summary>' + pDone.map(perfCard).join('') + '</details>' : '') +
+        ((getPerfs || []).length && todo.length ? '<div class="ssn-h">Scenes to get &middot; ' + todo.length + '</div>' : '') +
         todo.map(card).join('') +
         (done.length && !getHideGot ? '<details class="ssn-getdone"><summary>Got &middot; ' + done.length + '</summary>' + done.map(card).join('') + '</details>' : '');
     }
@@ -2736,6 +2803,9 @@ mark.ssn-hl.ssn-hl-s { background: #ffb3d6; }
       if (btn.dataset.getscene !== undefined) { getToggleScene(btn); return; }
       if (btn.dataset.getgot !== undefined) { getMark(btn.dataset.getgot, btn.dataset.val === '1'); return; }
       if (btn.dataset.getrm !== undefined) { getRemove(btn); return; }
+      if (btn.hasAttribute('data-getperf')) { getTogglePerf(btn); return; }
+      if (btn.dataset.getgo !== undefined) { push({ type: 'performer', id: btn.dataset.getgo, name: btn.dataset.pname || '' }); return; }
+      if (btn.dataset.getexpl !== undefined) { getExplored(btn.dataset.getexpl, btn.dataset.val === '1'); return; }
       if (btn.dataset.sort) {
         const e = top();
         if (e && e.sort !== btn.dataset.sort) {

@@ -4,6 +4,16 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### picker 15.175 · native 15.261 — test: search hold menu over FLS
+<!-- 2026-12-26T13:19Z -->
+- **Asked:** in FLS, holding the search button should show its options; they were opening underneath the full screen player.
+- **Now:** the Clear all / tags only / search only menu opens on top of the player, above the button. It was one layer too low.
+- **Also:** its right edge no longer runs off the side of a phone screen.
+- **Unchanged:** the menu still only opens when there is a filter or search to clear, and stays upright like the button rather than turning with the picture.
+- **Tested:** the hold and all three choices over a stand-in full screen player in headless Chrome, old code against new. Not run on the phone.
+- **Note:** web-only, no IPA build needed.
+- **Files:** `ui.js`, `VERSION`, `scray-changelog.md` in both (native under `assets/web/`).
+
 ### picker 15.174 / native 15.260 / browse 15.719 — test: performers in Stash get
 <!-- 2026-12-25T14:56Z -->
 - **Asked:** in Stash get, also be able to add performers, as a reminder to explore their catalogue.

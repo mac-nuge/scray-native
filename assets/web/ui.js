@@ -2159,11 +2159,13 @@ if (jumpSearchBtn) {
         document.getElementById("scrayClearMenu")?.remove();
         const back = document.createElement("div");
         back.id = "scrayClearMenu";
-        back.style.cssText = "position:fixed;inset:0;z-index:2147483600;";
+        // The very top layer (picker 15.175 / native 15.261): the fullscreen player
+        // is on it too, and this comes later in the page, so it shows over FLS.
+        back.style.cssText = "position:fixed;inset:0;z-index:2147483647;";
         const menu = document.createElement("div");
         const r = jumpSearchBtn.getBoundingClientRect();
         const left = Math.max(8, Math.min(r.left, window.innerWidth - 188));
-        menu.style.cssText = "position:fixed;width:180px;display:flex;flex-direction:column;gap:6px;"
+        menu.style.cssText = "position:fixed;box-sizing:border-box;width:180px;display:flex;flex-direction:column;gap:6px;"
             + "padding:8px;background:#222;border:1px solid #555;border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,0.5);"
             + `left:${left}px;`
             + (r.top > window.innerHeight / 2 ? `bottom:${window.innerHeight - r.top + 8}px;` : `top:${r.bottom + 8}px;`);

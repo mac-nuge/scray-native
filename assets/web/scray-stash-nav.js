@@ -3125,6 +3125,7 @@ body.fullscreen-active #ssnPvBar { display: none; }
             (on ? '&#10005; Remove from filter' : '&#8853; Filter as a tag') + '</button>' +
           '<button type="button" class="modal-btn modal-btn-secondary" data-c="search">&#43; Add to search</button>' +
           '<button type="button" class="modal-btn modal-btn-secondary" data-c="nav">&#128269; Search in Stash nav</button>' +
+          (kind === 'performer' && window.scrayBulkSelection?.performerScoreButton ? '<button type="button" class="modal-btn modal-btn-secondary" data-score-all></button>' : '') +   // native 15.267
           (kind === 'performer' ? '<div data-members style="display:contents;"></div>' : '') +   // native 15.234: her members-site profiles
           '<button type="button" class="modal-btn modal-btn-cancel" data-c="">Cancel</button>' +
         '</div>' +
@@ -3150,6 +3151,8 @@ body.fullscreen-active #ssnPvBar { display: none; }
         openOutside(b.dataset.url);
       }
     });
+    const all = modal.querySelector('[data-score-all]');
+    if (all) window.scrayBulkSelection.performerScoreButton(all, name, done);   // Score N unscored videos
     document.body.appendChild(modal);
     // native 15.234 (browse 15.472): her profile on 1passforallsites / TeenMegaWorld, as download-log.php links her name -
     // looked up by this name in the download log (members_profiles); the buttons join the menu when the answer comes.

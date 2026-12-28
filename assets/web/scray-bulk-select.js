@@ -521,8 +521,9 @@
    * clear, in a sheet clear of the corner-button dock. Says how many have a
    * score already, as theirs is replaced; the one they all share is lit.
    * Resolves the score, null to clear, or undefined when dismissed.
+   * title: its own heading, for files that have no score yet - so no clear.
    */
-  function askScore(videos) {
+  function askScore(videos, title) {
     return new Promise(resolve => {
       document.getElementById('bulkScoreChoice')?.remove();
       const n = videos.length, now = scoresNow(videos);
@@ -536,15 +537,16 @@
         '" data-score="' + val + '" title="' + title + '">' + label + '</button>';
       let grid = '';
       for (let i = 1; i <= 10; i++) grid += btn(i, i, 'Score ' + i + '/10');
-      grid += btn('\u2013', 'clear', 'Clear score');
+      if (!title) grid += btn('\u2013', 'clear', 'Clear score');
       modal.innerHTML =
         '<div class="basket-json-modal-content" style="transform:none;max-width:360px;">' +
-          '<h3>Score ' + n + ' file' + (n === 1 ? '' : 's') + '</h3>' +
+          '<h3></h3>' +
           (had ? '<p style="margin:0 0 12px;font-size:0.85rem;">' + (had === n ? (n === 1 ? 'It has a score already' : 'All have a score already') : had + ' of them ' + (had === 1 ? 'has' : 'have') + ' a score already') +
             ', which this replaces.</p>' : '') +
           '<div class="score-grid">' + grid + '</div>' +
           '<button type="button" class="modal-btn modal-btn-secondary" data-score="" style="width:100%;margin:12px 0 0;">Cancel</button>' +
         '</div>';
+      modal.querySelector('h3').textContent = title || `Score ${n} file${n === 1 ? '' : 's'}`;
       const done = (v) => { modal.remove(); document.removeEventListener('keydown', esc); resolve(v); };
       const esc = (e) => { if (e.key === 'Escape') done(undefined); };
       modal.addEventListener('click', (e) => {
@@ -583,6 +585,50 @@
         const u = await window.applyVideoScores(was);
         if (u.failed.length) throw new Error(`${files(u.failed.length)} not put back`);
       },
+    });
+  }
+
+  /**
+   * A performer's videos and which have no score (native 15.267, their name's
+   * menu). Every file type and whatever is filtered; not pictures, nor what the
+   * default excludes keep out of the list, as those would be scored unseen.
+   */
+  async function performerScores(name) {
+    const want = String(name || '').trim().toLowerCase();
+    const std = new Set([...(window.scrayDefaultExcludeTags || [])].map(t => String(t).toLowerCase()));
+    const sel = document.getElementById('excludeTagSelect');
+    const hidden = new Set((sel ? [...sel.selectedOptions].map(o => o.value.toLowerCase()) : [...std]).filter(t => std.has(t)));
+    const all = (await window.getAllVideos()).filter(v => {
+      if (!idOf(v) || window.scrayIsImageFile?.(v)) return false;
+      if (Array.isArray(v.tags) && v.tags.some(t => hidden.has(String(t).toLowerCase()))) return false;
+      const p = window.scrayStashNames?.parts(v);
+      return !!p && (p.performerListAll || p.performerList || []).some(x => String(x).trim().toLowerCase() === want);
+    });
+    return { total: all.length, unscored: all.filter(v => !(Number(v.user_score) > 0)) };
+  }
+
+  /**
+   * The menu's button: counts when the menu opens, and one tap on it then asks
+   * for the score and gives it to all of them, with the same Undo as the bar's.
+   */
+  function performerScoreButton(btn, name, close) {
+    const label = (t) => { btn.textContent = '\u2605 ' + t; btn.style.opacity = btn.disabled ? '.6' : ''; };
+    let videos = [];
+    btn.disabled = true;
+    label('Score unscored\u2026');
+    performerScores(name).then(r => {
+      videos = r.unscored;
+      const n = videos.length;
+      btn.disabled = !n;
+      label(n ? `Score ${n} unscored video${n === 1 ? '' : 's'}` : r.total ? `No unscored videos (${r.total} scored)` : 'No videos to score');
+    }).catch(err => { console.error('[performer score]', err); label("Couldn't count unscored videos"); });
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      if (btn.disabled || scoreBusy) return;
+      close();
+      const n = videos.length;
+      const pick = await askScore(videos, `${name}: score ${n} unscored video${n === 1 ? '' : 's'}`);
+      if (pick !== undefined) await scoreAll(videos, pick, null);
     });
   }
 
@@ -834,7 +880,9 @@
     isOn: () => bulkOn,
     // A folder line's swipe (render.js, picker 15.151 / native 15.211): one of the
     // bar's actions on these files, whatever is ticked.
-    run: (what, videos) => runAction(what, Array.isArray(videos) ? videos : null)
+    run: (what, videos) => runAction(what, Array.isArray(videos) ? videos : null),
+    // A performer's name menu (native 15.267): scray-stash-nav.js, and the Stash details' names in file-operations.js.
+    performerScoreButton
   };
 })();
 // ===== END FILE: scray-bulk-select.js =====

@@ -5780,6 +5780,14 @@ async function showStashModal(video, openOpts) {
             // so the server finds the id through this scene's own credits.
             mkItem('\u{1F464}  View performer profile', () =>
                 openNav({ type: 'performer', name: val, sceneId: matchedStashId }, true));
+            // native 15.267: one score for all of theirs that have none
+            if (window.scrayBulkSelection?.performerScoreButton) {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.style.cssText = menu.firstChild.style.cssText;
+                window.scrayBulkSelection.performerScoreButton(b, val, () => menu.remove());
+                menu.appendChild(b);
+            }
 
             document.body.appendChild(menu);
 

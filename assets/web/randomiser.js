@@ -2957,7 +2957,8 @@ window.scrayAnyFilterOn = function () {
       const x = (window.scrayFacetExcludes || {})[k];
       return n + (x ? x.size : 0);
    }, 0) + (($('#excludeTagSelect').val() || [])
-      .filter(t => !(window.scrayDefaultExcludeTags && window.scrayDefaultExcludeTags.has(t))).length);
+      .filter(t => !(window.scrayDefaultExcludeTags && window.scrayDefaultExcludeTags.has(t))).length)
+      + (window.scrayMisc ? window.scrayMisc.hiding() : 0);
    const inc = typeof window.scrayTotalFilterTerms === 'function' ? window.scrayTotalFilterTerms() : 0;
    return inc + ex > 0;
 };
@@ -2975,7 +2976,8 @@ const scrayExcludeTerms = (window.SCRAY_FACET_CLASSES || []).reduce((n, k) => {
    const x = (window.scrayFacetExcludes || {})[k];
    return n + (x ? x.size : 0);
 }, 0) + (($('#excludeTagSelect').val() || [])
-   .filter(t => !(window.scrayDefaultExcludeTags && window.scrayDefaultExcludeTags.has(t))).length);
+   .filter(t => !(window.scrayDefaultExcludeTags && window.scrayDefaultExcludeTags.has(t))).length)
+   + (window.scrayMisc ? window.scrayMisc.hiding() : 0);
 const scrayIncludeTerms = typeof window.scrayTotalFilterTerms === 'function' ? window.scrayTotalFilterTerms() : 0;
 if (scrayIncludeTerms + scrayExcludeTerms > 0) {
    const clearPill = document.createElement("span");
@@ -3683,6 +3685,10 @@ if (window.scrayTypeUmbrella && !(window.scrayTypeUmbrella.video && window.scray
 if (Array.isArray(excludeTags) && excludeTags.length > 0) {
    videos = videos.filter(rec => !(Array.isArray(rec.tags) && rec.tags.some(t => excludeTags.includes(t))));
 }
+
+// Fake / smearing MP4 hidden (native 15.266, scray-filters.js): an exclude, like the tags above.
+const miscHide = window.scrayMisc ? window.scrayMisc.hideTest() : null;
+if (miscHide) videos = videos.filter(rec => !miscHide(rec));
 
 // Facet excludes - studios, performers, stash tags.
 //

@@ -4,6 +4,19 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### picker 15.179 · native 15.266 · browse 15.766 — test: hide fake and smearing MP4s, pause conversions, originals deleted
+<!-- 2026-12-28T15:03Z -->
+- **Asked:** filter out smearing and fake MP4s in native; the converter isn't deleting the source though the box is ticked; pause converter jobs, from the converter.
+- **Fake and smearing MP4** in the funnel are each **Off**, **Only these** or **Hide**. A hide takes those files out whatever else is picked, Additive or Intersect. It has its own pill (− Smearing MP4), counts for Clear all, and is kept in a saved state. A file Check MP4s hasn't checked is never hidden.
+- **Originals, why:** the tick did reach the server. The delete refused any file that Migrate had ever moved between box folders, a rule meant for migrated sources. It was also lost if the server's first answer didn't get through, or an unexpected error stopped it. Which of these it was on Mac's files isn't confirmed; each job's note on the converter's Done tab says.
+- **Now** the original goes once its MP4 is seen on the box at the size the library has, moved before or not. A repeated report from the gateway finishes what was left and doesn't catalogue the MP4 again. The note says if the original still has a copy elsewhere, such as OneDrive, which the converter doesn't touch.
+- **Leftovers:** a finished conversion whose original should have gone has **Delete the original…**, and the Done tab has one button for them all. It asks first, and makes the same check of the MP4. Clear finished leaves those rows.
+- **Pause conversions** is on the converter page, by the tabs. None starts while paused. The one being encoded waits where it is and carries on from there (new `scray-convert.py`; an older one finishes it first). Cancel still works. Downloads from links and streams still start, though one held mid-encode keeps its place, so with one job at a time they wait for it.
+- **How:** `scrayConvDropSource`, `scrayConvAfter` and `scrayConvPaused` in `api.php`; `convert_control` takes `pause` and `delete_src`; `convert_list` gives `paused` and `src_left`. The gateway stops and continues ffmpeg on the progress answer's `pause`. Native: `scrayMisc.hideTest` / `hiding`. `history.js` in both apps knows a hide.
+- **Tested:** the server's real converter code on an in-memory database with a stand-in box; real ffmpeg paused, resumed and cancelled, one pass and two; the converter page and native's filters in headless Chrome at phone size. Not run on the live gateway, box or phone.
+- **Note:** web-only, no IPA build needed. Pausing mid-encode needs `gateway/scray-convert.py` copied to the gateway and `scray-convert` restarted.
+- **Files:** browse `api.php`, `converter.html`, `gateway/scray-convert.py`; native `assets/web/scray-filters.js`, `assets/web/randomiser.js`, `assets/web/history.js`; picker `history.js`; the version files and `scray-changelog.md` in each.
+
 ### picker 15.178 · native 15.265 · browse 15.765 — test: any filter can be saved as a state
 <!-- 2026-12-28T01:30Z -->
 - **Asked:** why Last # days can't be saved as a state; allow any filter to be.

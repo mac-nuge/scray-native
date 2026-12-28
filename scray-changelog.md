@@ -4,6 +4,13 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### native 15.271 — test: choose IPA build runner
+<!-- 2026-12-28T18:05Z -->
+- **Asked:** a way to choose between Intel and the original runner.
+- **Now:** Run workflow on the offline, remote and dev IPA builds has a runner list: `macos-26-intel` (default) or `macos-latest`. One workflow each, so build numbers carry on for SideStore.
+- **Note:** workflow change only; no app changes.
+- **Files:** `.github/workflows/build-ios.yml`, `build-ios-release.yml`, `build-ios-remote.yml`, `assets/web/VERSION`, `scray-changelog.md`.
+
 ### native 15.270 — test: build IPAs on Intel runners
 <!-- 2026-12-28T17:29Z -->
 - **Asked:** use an Intel runner, as IPA builds were being cancelled after 15 minutes without getting a Mac (GitHub is short of Apple silicon machines).

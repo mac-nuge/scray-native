@@ -8,11 +8,20 @@ permissions:
   contents: read
 
 name: Build remote IPA
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: Mac to build on (Intel is slower, latest is Apple silicon)
+        type: choice
+        default: macos-26-intel
+        options:
+          - macos-26-intel
+          - macos-latest
 
 jobs:
   build:
-    runs-on: macos-26-intel
+    runs-on: ${{ inputs.runner }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

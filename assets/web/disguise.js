@@ -2067,13 +2067,14 @@ html.scray-web-cover body::before {
 
     // ---- Which buttons the row shows, by app state (13.132) ---------------
     // Nothing playing: the things that start something, in Mac's order -
-    //   X  R  H  TT  X^n  Xb  X^T  B()  H()
+    //   X  R  H  Bulk  TT  X^n  Xb  X^T  B()  H()
+    // (Bulk, the yellow bulk select button, came from the sort row: picker 15.177 / native 15.264)
     // Fullscreen: nothing at all. The row is hidden there and the circles carry
     // its jobs, so a second set of them over the picture is just clutter.
     //
     // hidden, not removed: every one of these is wired by id elsewhere, and the
     // parked-button rule applies just as much to a button that comes back.
-    const ROW_IDLE = ['playRandomFilteredBtn', 'quickRandomBtn', 'playHistorySequenceBtn',
+    const ROW_IDLE = ['playRandomFilteredBtn', 'quickRandomBtn', 'playHistorySequenceBtn', 'bulkModeBtn',
                       'reelsCornerBtn', 'playRandomWeightedBtn', 'scrayXbBtn', 'playRandomTimeBtn',
                       'basketToggleBtn', 'historyToggleBtn'];
     // ⚙️ Empty in fullscreen (13.132). The row is hidden outright by CSS there -

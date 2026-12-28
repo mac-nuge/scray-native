@@ -1448,6 +1448,7 @@ window.scrayAddSearchTerm = function (term) {
 //   onUndo    - async; puts things back. Its rejection shows "Undo failed".
 //   className - the tooltip class to borrow (bookmark- or score-confirmation-tooltip)
 //   ms        - how long it stays up untouched
+// A score one also has a ✕ after Undo, to close it early (picker 15.177 / native 15.264).
 (function () {
   // ⚙️ How long the undone / failed result stays.
   const RESULT_MS = 1500;
@@ -1595,6 +1596,14 @@ window.scrayAddSearchTerm = function (term) {
       const undo = button('Undo', true, small);
       undo.addEventListener('click', (e) => { e.stopPropagation(); doUndo(); });
       actions.append(undo);
+      // The score stands; only the message goes.
+      if (/\bscore-confirmation-tooltip\b/.test(className)) {
+        const x = button('\u2715', false, small);
+        x.setAttribute('aria-label', 'Dismiss');
+        x.title = 'Dismiss';
+        x.addEventListener('click', (e) => { e.stopPropagation(); clearTimeout(timer); toast.remove(); });
+        actions.append(x);
+      }
     };
 
     // native 15.94: no "Undo?" / Yes / No step any more - Undo undoes.

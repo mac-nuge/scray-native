@@ -4,6 +4,13 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### native 15.270 — test: build IPAs on Intel runners
+<!-- 2026-12-28T17:29Z -->
+- **Asked:** use an Intel runner, as IPA builds were being cancelled after 15 minutes without getting a Mac (GitHub is short of Apple silicon machines).
+- **Now:** the offline, remote and dev IPA workflows run on `macos-26-intel` instead of `macos-latest`. Builds may be slower. Change it back once GitHub's shortage is over.
+- **Note:** workflow change only; no app changes.
+- **Files:** `.github/workflows/build-ios.yml`, `build-ios-release.yml`, `build-ios-remote.yml`, `assets/web/VERSION`, `scray-changelog.md`.
+
 ### picker 15.181 · native 15.269 · browse 15.768 — test: all dates and more in Video Stats
 <!-- 2026-12-28T16:29Z -->
 - **Asked:** the release date and all the other dates in Video Stats, and any other useful details there are.

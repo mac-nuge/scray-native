@@ -8713,6 +8713,11 @@ display: none !important;
 .misc-filter-row { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 0.95rem; }
 .misc-filter-row input[type="checkbox"] { width: 20px; height: 20px; flex: 0 0 auto; margin: 0; }
 .misc-filter-row .misc-filter-days { width: auto; margin: 0 0 0 auto; padding: 6px 8px; font-size: 16px; }
+/* From / To (native 15.268). min-width 0 and no native look: iOS gives a date box its own width, wider than half the modal. */
+.misc-filter-range { display: flex; align-items: flex-end; gap: 8px; margin: 0 0 6px; }
+.misc-filter-range label { flex: 1 1 0; min-width: 0; font-size: 0.75rem; opacity: 0.9; }
+.misc-filter-range input { display: block; box-sizing: border-box; width: 100%; min-width: 0; height: 40px; margin: 2px 0 0; padding: 6px 8px; font-family: inherit; font-size: 16px; text-align: left; color: #333; background: #fff; border: 1px solid #bbb; border-radius: 6px; -webkit-appearance: none; appearance: none; color-scheme: light; }
+.misc-filter-range button { flex: 0 0 32px; height: 40px; margin: 0; padding: 0; border: none; background: none; color: #666; font-size: 1rem; }
 .misc-filter-note { font-size: 0.75rem; opacity: 0.7; margin: 8px 0 0; }
 .misc-filter-status { font-size: 0.8rem; margin: 8px 0 0; }
 .misc-filter-status:empty { display: none; }

@@ -4,6 +4,20 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### picker 15.181 · native 15.269 · browse 15.768 — test: all dates and more in Video Stats
+<!-- 2026-12-28T16:29Z -->
+- **Asked:** the release date and all the other dates in Video Stats, and any other useful details there are.
+- **Dates:** Released, Created, Modified, First seen, Migrated, Last played, and when the details last changed. Also Converted, Downloaded and Stash matched where they apply. A release date that is only a year or month shows as that. First seen was often Unknown; it now falls back to when the earliest copy was catalogued.
+- **File:** where it is (this phone, Hetzner, which OneDrive), type, shape and orientation, the Check MP4s result, fingerprint, what it was converted from or to and at what quality, and the site it was downloaded from.
+- **Yours:** time watched as times its length, views on this version when it's linked to others, bookmarks, F tally and tags, with score, views and notes as before.
+- **Scene:** title, studio, performers, code, director, Stash's length against the file's, tags, and how it was matched, with your own corrections applied.
+- **Copies and linked versions:** each with its size, and a copy's folder and when it was first seen.
+- **The window** scrolls inside, with Close always in view. What the device knows shows at once and the rest follows from the server. A line with nothing to say is left out, except the main dates.
+- **How:** `showVideoStatsModal` in `render.js`, the same in both apps; new read-only `video_stats` in `api.php`, one answer for all of it. On a server without it, the apps use `get` as before. A download gives the site only, as its link can carry a token.
+- **Tested:** the real server code on an in-memory database; the real window in headless Chrome at phone size: at once, with the server's answer, an older server, no connection, a phone-only file, names with code in them, and rotated fullscreen. The window ran in native's page only, as picker's code for it is the same. Not run on the phone.
+- **Note:** web-only, no IPA build needed.
+- **Files:** native `assets/web/render.js`; picker `render.js`; browse `api.php`; the version files and `scray-changelog.md` in each.
+
 ### picker 15.180 · native 15.268 — test: date range filter with choice of date
 <!-- 2026-12-28T16:11Z -->
 - **Asked:** along with last n days, a custom filter with a start and end date, and a choice of the type of date, created by default.

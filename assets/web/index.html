@@ -475,6 +475,7 @@
 <button id="quickRandomBtn" class="burger-btn">R</button>
 <button id="playNextBtn" class="burger-btn burger-btn-pink" title="Play Next in Current List">&gt;</button>
 <button id="playHistorySequenceBtn" class="burger-btn burger-btn-pink" title="Play Through History">H</button>
+<button type="button" id="bulkModeBtn" class="burger-btn burger-btn-bulk" aria-pressed="false" title="Bulk select - tap lines to select, hold and drag for a run">Bulk</button>
 <button id="reelsCornerBtn" class="burger-btn burger-btn-pink" title="TikTok: tiktok tag, portrait, MPFS">TT</button>
 <button id="basketToggleBtn" class="burger-btn">B (<span id="basketCount">0</span>)</button>
 <button id="playPreviousBtn" class="burger-btn burger-btn-pink" title="Play Previous in Current List">&lt;</button>
@@ -672,9 +673,6 @@
  <div class="sort-buttons-container">
 <!-- One sort with the list's column headings: each tap adds a key, reverses
      it, or takes it out. Clear empties the lot. See scrayListSort in randomiser.js. -->
-<!-- Bulk select on/off (picker 13.203 / native 13.201) - scray-bulk-select.js.
-     No data-list-sort, so the sort wiring leaves it alone. -->
-<button type="button" id="bulkModeBtn" class="sort-btn sort-btn-bulk" aria-pressed="false" title="Bulk select - tap lines to select, hold and drag for a run">Bulk</button>
 <button class="sort-btn sort-btn-clear" data-list-sort="clear" title="Clear the sort - headings and buttons">Clear</button>
 <button class="sort-btn" data-list-sort="views" title="Sort by view count">Views</button>
 <button class="sort-btn" data-list-sort="watched" title="Sort by time watched">Watched</button>

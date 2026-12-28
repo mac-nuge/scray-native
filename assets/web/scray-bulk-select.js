@@ -3,7 +3,7 @@
 // Bulk actions on the main list (picker 13.201 / native 13.199).
 //
 // picker 13.203 / native 13.201: bulk select is now a MODE. The yellow Bulk
-// button at the left of the sort row turns it on and shows the action bar;
+// button in the corner row (the sort row until picker 15.177 / native 15.264) turns it on and shows the action bar;
 // while it is on, a tap anywhere on a line selects it (the line goes yellow)
 // and a short hold then drag down takes a run of lines in one go. Turning it
 // off deselects everything, and so does the sort row's Clear. Tapping the
@@ -772,7 +772,7 @@
 
   // ---------------------------------------------------------------- buttons
 
-  // Bulk (index.html / index.php, left of Clear) and the sort row's Clear.
+  // Bulk (index.html / index.php, in the corner row) and the sort row's Clear.
   // Delegated, so it doesn't matter which of the two is drawn first.
   document.addEventListener('click', (e) => {
     const t = e.target;

@@ -4,6 +4,16 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### picker 15.177 · native 15.264 — test: bulk button in corner row, dismiss on score message
+<!-- 2026-12-28T01:23Z -->
+- **Asked:** move the Bulk button to the corner buttons; and a ✕ to dismiss the message with Undo after scoring.
+- **Bulk** is in the corner row, fourth, after H, so it shows without scrolling the row and X, R and H stay where they were. It's still yellow, outlined while bulk select is on. It's gone from the sort row, whose other buttons share the space. Like the rest of the row, it's hidden in fullscreen.
+- **✕** is after Undo on every score message, one file or many. It closes the message; the score stands. Bookmark messages are as before.
+- **How:** the button moved in `index.html` / `index.php`, and `disguise.js`'s list of what the row shows has it (a button not on the list is hidden). The ✕ is in `scrayUndoToast` (`scray-config.js`), for score messages only.
+- **Tested:** the real corner row, bulk select and message code of each app in headless Chrome at 390px: Bulk on, a file ticked, off; ✕ closing without undoing; a long message; a bookmark message. Not run on the phone, nor in FLS.
+- **Note:** web-only, no IPA build needed.
+- **Files:** `disguise.js`, `scray-bulk-select.js`, `scray-config.js`, `style.css`, `VERSION`, and `index.php` (picker) / `index.html` (native, all under `assets/web/`); `scray-changelog.md` in both.
+
 ### native 15.263 — test: score in bulk select
 <!-- 2026-12-28T01:04Z -->
 - **Asked:** add score to bulk select in native.

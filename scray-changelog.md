@@ -4,6 +4,20 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### picker 15.182 · native 15.272 — test: dates narrow, several date filters, toggle buttons
+<!-- 2026-12-28T21:02Z -->
+- **Asked:** a date filter should narrow the picked tags, as score does, not add everything from those dates; several date filters at once with a +; toggle buttons in the filter modal in place of the tick box and dropdowns, except for the date ranges.
+- **Dates narrow (native):** a date range always cuts down what the other filters give, whichever way Additive / Intersect is set. So does Recently added. The Additive / Intersect pill no longer appears for a date and one tag, as it would change nothing.
+- **Several dates:** **+ Add a date filter** adds another row, starting on a kind of date not in use yet. A file has to pass every row. Each has its own ✕ and its own pill. A row with no dates in it does nothing.
+- **Toggle buttons:** Basket only; Fake MP4 and Smearing MP4 (off, only, none); and one button per number of days, where tapping the lit one switches it off. The date rows keep their dropdown and date boxes.
+- **The modal** sits at the top of the screen and scrolls inside, to stay clear of the corner buttons.
+- **Saved states** keep every date range. One saved before with a tag and a date now narrows too. An app from before this puts back only the first of several.
+- **Picker** still has no funnel; it only names the dates in a state saved from native, and says they were left out.
+- **How:** `dateTest` and `dates` in `scray-filters.js`, applied after the tags in `getFilteredVideos`; `f.ranges` beside `f.range` in `history.js`, both apps.
+- **Tested:** the real filter, pill and state code in headless Chrome at phone size, Toronto time, with stand-in files: dates alone, with a tag, with a tag and a studio both ways, with a score, two ranges, days, removing rows and pills, saved and put back, and a state from before. Not run on the phone.
+- **Note:** web-only, no IPA build needed.
+- **Files:** native `assets/web/scray-filters.js`, `assets/web/randomiser.js`, `assets/web/history.js`, `assets/web/style.css`, `assets/web/VERSION`; picker `history.js`, `VERSION`; `scray-changelog.md` in both.
+
 ### native 15.271 — test: choose IPA build runner
 <!-- 2026-12-28T18:05Z -->
 - **Asked:** a way to choose between Intel and the original runner.

@@ -8707,17 +8707,26 @@ body.scray-no-loading-card #plyr-loading-overlay {
 display: none !important;
 }
 
-/* More filters modal (native 15.251, scray-filters.js) */
-.misc-filter-content { position: relative; max-width: 360px; color: #333; }
+/* More filters modal (native 15.251, scray-filters.js). From the top, and short of the bottom, to keep clear of the corner-button dock. */
+#miscFilterOverlay { align-items: flex-start; padding-top: calc(env(safe-area-inset-top, 0px) + 12px); }
+.misc-filter-content { position: relative; box-sizing: border-box; max-width: 360px; max-height: calc(100vh - env(safe-area-inset-top, 0px) - 150px); color: #333; }
 .misc-filter-content .misc-filter-close { position: absolute; top: 8px; right: 8px; width: 40px; height: 40px; margin: 0; padding: 0; border: none; background: none; color: #666; font-size: 1.1rem; }
-.misc-filter-row { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 0.95rem; }
-.misc-filter-row input[type="checkbox"] { width: 20px; height: 20px; flex: 0 0 auto; margin: 0; }
-.misc-filter-row .misc-filter-days { width: auto; margin: 0 0 0 auto; padding: 6px 8px; font-size: 16px; }
-/* From / To (native 15.268). min-width 0 and no native look: iOS gives a date box its own width, wider than half the modal. */
-.misc-filter-range { display: flex; align-items: flex-end; gap: 8px; margin: 0 0 6px; }
-.misc-filter-range label { flex: 1 1 0; min-width: 0; font-size: 0.75rem; opacity: 0.9; }
+/* The toggle buttons (native 15.272), as the main page's: grey off, blue on, red for a hide. */
+.misc-filter-content .misc-filter-toggle { width: auto; min-width: 0; min-height: 40px; margin: 0; padding: 6px 4px; border: none; border-radius: 4px; background: #555; color: #fff; font-size: 0.85rem; cursor: pointer; }
+.misc-filter-content .misc-filter-toggle.is-on { background: #007bff; }
+.misc-filter-content .misc-filter-toggle.is-hide { background: #c0392b; }
+.misc-filter-content .misc-filter-toggle:disabled { opacity: 0.5; cursor: default; }
+.misc-filter-toggles { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.misc-filter-toggles [data-f="basket"] { grid-column: 1 / -1; }
+.misc-filter-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.misc-filter-head { margin: 14px 0 6px; font-size: 0.9rem; }
+.misc-filter-content .misc-filter-add { width: 100%; }
+/* A date filter: its kind and a cross, then From / To (native 15.268). min-width 0 and no native look: iOS gives a date box its own width, wider than half the modal. */
+.misc-filter-range { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; align-items: center; margin: 0 0 8px; padding: 6px 8px 8px; border: 1px solid #ddd; border-radius: 6px; }
+.misc-filter-range label { min-width: 0; font-size: 0.75rem; opacity: 0.9; }
+.misc-filter-range select { width: 100%; min-width: 0; margin: 0; padding: 6px 8px; font-size: 16px; }
 .misc-filter-range input { display: block; box-sizing: border-box; width: 100%; min-width: 0; height: 40px; margin: 2px 0 0; padding: 6px 8px; font-family: inherit; font-size: 16px; text-align: left; color: #333; background: #fff; border: 1px solid #bbb; border-radius: 6px; -webkit-appearance: none; appearance: none; color-scheme: light; }
-.misc-filter-range button { flex: 0 0 32px; height: 40px; margin: 0; padding: 0; border: none; background: none; color: #666; font-size: 1rem; }
+.misc-filter-range button { justify-self: end; width: 40px; height: 40px; margin: 0; padding: 0; border: none; background: none; color: #666; font-size: 1rem; }
 .misc-filter-note { font-size: 0.75rem; opacity: 0.7; margin: 8px 0 0; }
 .misc-filter-status { font-size: 0.8rem; margin: 8px 0 0; }
 .misc-filter-status:empty { display: none; }

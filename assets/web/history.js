@@ -443,7 +443,7 @@ return Array.from(set || []).map(v => String(v)).filter(Boolean).sort((a, b) => 
      xoff   default excludes switched off
      types  file types picked, when they aren't what the app opens with;  umb  the Video / Images switches, the same
      score  [..];  orient, stash, bm, offline, hetz: the button's value;  uncat, var: 'only'
-     days, fake, smear: the funnel's (Native);  basket: true
+     days, fake, smear: the funnel's (Native) - fake and smear are true for only those, 'hide' to hide them;  basket: true
    A state from before this has no f: tapping it leaves these filters as they are, as it always did. */
 const HISTORY_TOGGLES = [   // key, button, label sync, what each value is called
     ["stash", "stashFilterToggleBtn", "syncStashFilterToggleLabel", { matched: "Stash matched", unmatched: "Not matched" }],
@@ -498,8 +498,8 @@ HISTORY_TOGGLES.forEach(([key, id]) => {
 });
 const m = window.scrayMisc && window.scrayMisc.get ? window.scrayMisc.get() : {};
 if (m.days) f.days = m.days;
-if (m.fake) f.fake = true;
-if (m.smear) f.smear = true;
+if (m.fake) f.fake = m.fake;
+if (m.smear) f.smear = m.smear;
 if (window.scrayBasketOnly) f.basket = true;
 return f;
 }
@@ -552,8 +552,7 @@ function historyFilterPills(f) {
 const out = [];
 if (!f) return out;
 if (f.days) out.push(["misc", `\u{1F552} Last ${f.days} day${Number(f.days) === 1 ? "" : "s"}`]);
-if (f.fake) out.push(["misc", "Fake MP4"]);
-if (f.smear) out.push(["misc", "Smearing MP4"]);
+[["fake", "Fake MP4"], ["smear", "Smearing MP4"]].forEach(([k, name]) => { if (f[k]) out.push(f[k] === "hide" ? ["not", `\u2212 ${name}`] : ["misc", name]); });
 if (f.basket) out.push(["misc", "\u{1F9FA} Basket only"]);
 if (Array.isArray(f.score)) out.push(["score", `Score (${f.score.map(s => Number(s) === 0 ? "N/A" : s).join(",")})`]);
 if (f.orient) out.push(["toggle", f.orient === "L" ? "Landscape" : "Portrait"]);
@@ -568,7 +567,7 @@ return out;
 function historyStateTerms(st) {
 const f = st.f || {};
 return Object.values(st.inc || {}).reduce((n, a) => n + a.length, 0) + (st.parents || []).length
-    + (f.days ? 1 : 0) + (f.fake ? 1 : 0) + (f.smear ? 1 : 0);   // the funnel's are terms too: ANY / ALL spans them
+    + (f.days ? 1 : 0) + (f.fake === true ? 1 : 0) + (f.smear === true ? 1 : 0);   // the funnel's are terms too: ANY / ALL spans them (not a hide)
 }
 
 /** Same filters = same state. A switch only counts where it changes anything. */

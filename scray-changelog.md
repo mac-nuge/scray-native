@@ -4,6 +4,17 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### native 15.263 — test: score in bulk select
+<!-- 2026-12-28T01:04Z -->
+- **Asked:** add score to bulk select in native.
+- **Now:** the bulk bar has a **★** beside Ref. It asks for 1 to 10, or **–** to clear, and gives that to every selected file. It says how many have a score already, as theirs is replaced, and lights the score they all share.
+- **After:** a message with how many were scored, and **Undo** for 5 seconds, which puts back each file's own score from before. The files are unticked, except any that failed.
+- **How:** each file is saved as a single score is, on the phone first and queued for the server, so it works offline. The lists redraw once at the end. New `applyVideoScores` beside `applyVideoScore`, sharing its code (`local-scores-cache.js`).
+- **Not in picker:** its bulk bar has no ★ yet; it saves scores another way.
+- **Tested:** the edited scoring and bulk select code in headless Chrome at phone size, with a stand-in list and database: score, cancel, clear, undo, one file failing, a file in the basket, and a single score. Not run on the phone.
+- **Note:** web-only, no IPA build needed.
+- **Files:** native `assets/web/scray-bulk-select.js`, `assets/web/local-scores-cache.js`, `assets/web/style.css`, `assets/web/VERSION`, `scray-changelog.md`.
+
 ### picker 15.176 · native 15.262 — test: no 1pass or TeenMegaWorld links on performer profile
 <!-- 2026-12-28T00:20Z -->
 - **Asked:** take the 1passforallsites and TeenMegaWorld links off the performer profile, as they aren't needed any more. A performer with many pages there had a button for each, over 20 on one profile.

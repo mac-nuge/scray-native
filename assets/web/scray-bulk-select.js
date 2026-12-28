@@ -61,6 +61,7 @@
   let edgeRaf = 0;
   let bar = null;
   let ohashBusy = false;           // a bulk ohash check is running
+  let scoreBusy = false;           // scores are being saved
 
   const containers = () => SCRAY_BULK_LISTS
     .map(id => document.getElementById(id))
@@ -120,6 +121,7 @@
       <button type="button" class="bulk-btn bulk-all" data-bulk="all" title="Select every file in the list">Select all</button>
       <button type="button" class="bulk-btn bulk-basket" data-bulk="basket" title="Add to the basket">B</button>
       <button type="button" class="bulk-btn bulk-refresh" data-bulk="refresh" title="Refresh data">Ref</button>
+      <button type="button" class="bulk-btn bulk-score" data-bulk="score" title="Score: one score for all the selected files" aria-label="Score">\u2605</button>
       <button type="button" class="bulk-btn bulk-stash" data-bulk="stash" title="Stash: quick ohash check, or edit the details by hand">S</button>
       <button type="button" class="bulk-btn bulk-convert" data-bulk="convert" title="Convert to MP4 (files on the Hetzner box)">MP4</button>
       <button type="button" class="bulk-btn bulk-upload" data-bulk="upload" title="Upload the files that are only on this phone to the library">⬆︎</button>
@@ -172,8 +174,8 @@
       const everything = n > 0 && n >= listVideos().length;
       all.textContent = everything ? 'Select none' : 'Select all';
     }
-    bar.querySelectorAll('.bulk-basket, .bulk-refresh, .bulk-stash, .bulk-upload, .bulk-rename, .bulk-move, .bulk-download, .bulk-delete')
-      .forEach(b => { b.disabled = n === 0 || (b.classList.contains('bulk-stash') && ohashBusy); });
+    bar.querySelectorAll('.bulk-basket, .bulk-refresh, .bulk-score, .bulk-stash, .bulk-upload, .bulk-rename, .bulk-move, .bulk-download, .bulk-delete')
+      .forEach(b => { b.disabled = n === 0 || (b.classList.contains('bulk-stash') && ohashBusy) || (b.classList.contains('bulk-score') && scoreBusy); });
     placeBar();
   }
 
@@ -421,6 +423,16 @@
       return;
     }
 
+    // Score (native 15.263): one score for every selected file, or clear them all.
+    if (what === 'score') {
+      if (scoreBusy) return;
+      if (typeof window.applyVideoScores !== 'function') { alert('Scoring is not available here.'); return; }
+      const pick = await askScore(videos);
+      if (pick === undefined) return;
+      await scoreAll(videos, pick, given ? null : bar?.querySelector('#bulkCount'));
+      return;
+    }
+
     if (what === 'stash') {
       const pick = await askStashMode(videos.length);
       if (pick === 'quick') await bulkOhashCheck(videos);
@@ -496,6 +508,82 @@
       await window.showBulkDeleteModal(videos);
       clearSelection();
     }
+  }
+
+  /** Each file's score now. The list's own copy first: a ticked one is as old as its tick, and may have been scored since. */
+  function scoresNow(videos) {
+    const live = new Map(listVideos().map(v => [idOf(v), v]));
+    return videos.map(v => { const x = live.get(idOf(v)) || v, s = x.user_score ?? x.userScore; return s === undefined || s === '' ? null : s; });
+  }
+
+  /**
+   * Which score for the selection (native 15.263): the single file's 1-10 and
+   * clear, in a sheet clear of the corner-button dock. Says how many have a
+   * score already, as theirs is replaced; the one they all share is lit.
+   * Resolves the score, null to clear, or undefined when dismissed.
+   */
+  function askScore(videos) {
+    return new Promise(resolve => {
+      document.getElementById('bulkScoreChoice')?.remove();
+      const n = videos.length, now = scoresNow(videos);
+      const had = now.filter(s => s !== null && Number(s) > 0).length;
+      const same = now.every(s => s !== null && Number(s) === Number(now[0])) ? Number(now[0]) : null;
+      const modal = document.createElement('div');
+      modal.className = 'basket-json-modal';
+      modal.id = 'bulkScoreChoice';
+      modal.style.cssText = 'transform:none;z-index:2147483647;padding:20px 20px 120px;';
+      const btn = (label, val, title) => '<button type="button" class="score-grid-btn' + (val !== 'clear' && same === val ? ' score-selected' : '') +
+        '" data-score="' + val + '" title="' + title + '">' + label + '</button>';
+      let grid = '';
+      for (let i = 1; i <= 10; i++) grid += btn(i, i, 'Score ' + i + '/10');
+      grid += btn('\u2013', 'clear', 'Clear score');
+      modal.innerHTML =
+        '<div class="basket-json-modal-content" style="transform:none;max-width:360px;">' +
+          '<h3>Score ' + n + ' file' + (n === 1 ? '' : 's') + '</h3>' +
+          (had ? '<p style="margin:0 0 12px;font-size:0.85rem;">' + (had === n ? (n === 1 ? 'It has a score already' : 'All have a score already') : had + ' of them ' + (had === 1 ? 'has' : 'have') + ' a score already') +
+            ', which this replaces.</p>' : '') +
+          '<div class="score-grid">' + grid + '</div>' +
+          '<button type="button" class="modal-btn modal-btn-secondary" data-score="" style="width:100%;margin:12px 0 0;">Cancel</button>' +
+        '</div>';
+      const done = (v) => { modal.remove(); document.removeEventListener('keydown', esc); resolve(v); };
+      const esc = (e) => { if (e.key === 'Escape') done(undefined); };
+      modal.addEventListener('click', (e) => {
+        const b = e.target?.closest?.('[data-score]');
+        if (b) { const s = b.dataset.score; done(s === '' ? undefined : s === 'clear' ? null : Number(s)); return; }
+        if (e.target === modal) done(undefined);
+      });
+      document.addEventListener('keydown', esc);
+      document.body.appendChild(modal);
+    });
+  }
+
+  /** Saves it, unticks what was saved (a file that failed stays ticked), and offers Undo: each file's own score from before. */
+  async function scoreAll(videos, score, count) {
+    const now = scoresNow(videos), before = videos.map((video, i) => ({ video, score: now[i] }));
+    const files = (n) => `${n} file${n === 1 ? '' : 's'}`;
+    scoreBusy = true;
+    paintBar();
+    let r;
+    try {
+      r = await window.applyVideoScores(videos.map(video => ({ video, score })), (n) => { if (count) count.textContent = `${n}/${videos.length}`; });
+    } finally { scoreBusy = false; }
+    if (count) r.saved.forEach(it => selected.delete(idOf(it.video)));
+    paintAll();
+    const ok = r.saved.length, bad = r.failed.length;
+    if (!ok) { say('❌ Failed to save the scores', '#c0392b'); return; }
+    const text = (score === null ? `Score cleared on ${files(ok)}` : `✅ Score ${score} on ${files(ok)}`) + (bad ? `, ${bad} failed` : '');
+    if (typeof window.scrayUndoToast !== 'function') { say(text, bad ? '#c0392b' : undefined); return; }
+    const was = before.filter(b => r.saved.some(it => it.video === b.video));
+    window.scrayUndoToast({
+      html: text,
+      className: 'score-confirmation-tooltip',
+      bg: bad ? '#c0392b' : undefined,
+      ms: 5000,   // ⚙️ longer than a single score's: it puts back many
+      onUndo: async () => {
+        const u = await window.applyVideoScores(was);
+        if (u.failed.length) throw new Error(`${files(u.failed.length)} not put back`);
+      },
+    });
   }
 
   /**

@@ -8601,6 +8601,7 @@ body.scray-bulk-mode #taggedVideosContainer li.lc-row {
 #bulkActionBar .bulk-basket  { background: #e91e63; }
 #bulkActionBar .bulk-refresh { background: #17a2b8; }
 #bulkActionBar .bulk-delete  { background: #f44336; }
+#bulkActionBar .bulk-score   { background: #ff9800; }   /* native 15.263, the lit score's orange */
 #bulkActionBar .bulk-stash   { background: #6c5ce7; }
 #bulkActionBar .bulk-convert { background: #fd7e14; }   /* picker 15.88 / native 15.105 */
 #bulkActionBar .bulk-upload  { background: #0078d4; }   /* native 15.155, the ⬆ badge blue */

@@ -618,31 +618,55 @@ function showScoreConfirmation(message, bgColor = '#28a745') {
 * @param {number|null} score - 1-10, or null to clear
 */
 async function applyVideoScore(video, score) {
+  await saveVideoScore(video, score);
+  paintScoredVideos([{ video, score }]);
+}
+
+/**
+* Several files at once (native 15.263, bulk select's star): each is saved as a
+* single score is, then the lists are redrawn once rather than once a file.
+* A file that fails is left as it was and the rest carry on.
+* @param {{video: object, score: number|null}[]} items
+* @param {(done: number) => void} [onProgress]
+* @returns {Promise<{saved: object[], failed: object[]}>} the items, by how they went
+*/
+async function applyVideoScores(items, onProgress) {
+  const saved = [], failed = [];
+  for (const it of items) {
+    try { await saveVideoScore(it.video, it.score); saved.push(it); }
+    catch (err) { console.error('Failed to save score:', it.video?.filename, err); failed.push(it); }
+    if (onProgress) onProgress(saved.length + failed.length);
+  }
+  if (saved.length) paintScoredVideos(saved);
+  return { saved, failed };
+}
+
+/** The score itself: this phone's database (which queues it for the server) and the copy in hand. */
+async function saveVideoScore(video, score) {
   await saveVideoMeta(video.oneDriveId, { user_score: score }, "app");
 
   if (score === null) cachedVideoScores.delete(video.oneDriveId);
   else cachedVideoScores.set(video.oneDriveId, score);
 
   video.user_score = score;
+}
 
-  const basketIndex = window.basketVideos?.findIndex(v => v.oneDriveId === video.oneDriveId);
-  if (basketIndex >= 0) {
-    window.basketVideos[basketIndex].user_score = score;
+/** Scores just saved, onto every other copy on screen: basket, history, the player, the lists. */
+function paintScoredVideos(items) {
+  const scores = new Map(items.map(it => [it.video.oneDriveId, it.score]));
+  const patch = (v) => { if (!v || !scores.has(v.oneDriveId)) return false; v.user_score = scores.get(v.oneDriveId); return true; };
+
+  if ((window.basketVideos || []).filter(patch).length) {
     window.saveBasket?.();
     window.renderBasket?.();
   }
 
-  const historyItems = window.historyVideos?.filter(v => v.oneDriveId === video.oneDriveId) || [];
-  if (historyItems.length > 0) {
-    historyItems.forEach(item => { item.user_score = score; });
+  if ((window.historyVideos || []).filter(patch).length) {
     window.saveHistory?.();
     window.renderHistory?.();
   }
 
-  if (window.currentPlayingVideo?.oneDriveId === video.oneDriveId) {
-    window.currentPlayingVideo.user_score = score;
-    window.rebuildVideoInfoDisplay?.(window.currentPlayingVideo);
-  }
+  if (patch(window.currentPlayingVideo)) window.rebuildVideoInfoDisplay?.(window.currentPlayingVideo);
 
   // Re-render main/random lists so the [score] badge updates there too
   if (typeof window.refreshAllLists === 'function') window.refreshAllLists();
@@ -744,6 +768,7 @@ function showVideoScoringModal(video, event) {
 window.showScoreConfirmation = showScoreConfirmation;
 window.showVideoScoringModal = showVideoScoringModal;
 window.applyVideoScore = applyVideoScore;
+window.applyVideoScores = applyVideoScores;
 
 // =========================================
 // F TALLY (replaces the Excel-backed path from excel-sheets.js)

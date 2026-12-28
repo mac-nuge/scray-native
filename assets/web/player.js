@@ -2,6 +2,8 @@
 
 // Track where playback was triggered from
 let currentListContext = null; // 'random', 'main', 'basket', 'history'
+// For basket.js, which can't see the line above: basket mode is off, so > goes on through the main list.
+window.scrayLeaveBasketList = () => { if (currentListContext === 'basket') currentListContext = 'main'; };
 let currentVideoIndex = null;
 
 // Session memory for volume/mute state

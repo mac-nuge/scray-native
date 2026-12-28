@@ -4,6 +4,16 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### native 15.273 — test: clear all works with basket only on
+<!-- 2026-12-28T21:10Z -->
+- **Reported:** clear filters is broken.
+- **Why:** turning basket mode off read a variable that only `player.js` can see, so it stopped with an error. Clear all turns basket mode off first, so with Basket only on nothing else was cleared. Playing anything from the basket switches that mode on. The 🧺 pill failed the same way: its first tap left the pill there. In since 15.247.
+- **Now:** `basket.js` asks `player.js` to do that part (`scrayLeaveBasketList`), and everything clears in one go.
+- **Also:** Clear all from holding the corner 🔍 with the filter modal open left its buttons lit and dates filled in; the modal now follows.
+- **Tested:** the real page in headless Chrome at phone size with made-up files: the error seen before the fix and gone after; Clear all with days, one and two date ranges, fake, smearing hidden, basket only, score, type and search; and the held 🔍 with the modal open. Not run on the phone.
+- **Note:** web-only, no IPA build needed.
+- **Files:** `assets/web/basket.js`, `assets/web/player.js`, `assets/web/scray-filters.js`, `assets/web/VERSION`, `scray-changelog.md`.
+
 ### picker 15.182 · native 15.272 — test: dates narrow, several date filters, toggle buttons
 <!-- 2026-12-28T21:02Z -->
 - **Asked:** a date filter should narrow the picked tags, as score does, not add everything from those dates; several date filters at once with a +; toggle buttons in the filter modal in place of the tick box and dropdowns, except for the date ranges.

@@ -35,6 +35,7 @@
   const FLAG_NAMES = { fake: 'Fake MP4', smear: 'Smearing MP4' };
   let flags = { fake: new Set(), smear: new Set() };
   let loading = null;   // the read under way
+  let repaint = () => {};   // the open modal, after a change made outside it
   const dayText = (n) => `Last ${n} day${n === 1 ? '' : 's'}`;
 
   // The same dates as the Date sort (randomiser.js), read the same way.
@@ -175,6 +176,7 @@
     st.days = 0;
     st.ranges = [newRange()];
     syncButton();
+    repaint();
   }
 
   // Every control applies as it is changed (native 15.252).
@@ -290,6 +292,7 @@
       e.currentTarget.scrollIntoView({ block: 'nearest' });
     });
 
+    repaint = () => { if (overlay.isConnected) { paintToggles(); paintRanges(); } };
     const close = () => overlay.remove();
     overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
     overlay.querySelector('.misc-filter-close').addEventListener('click', close);
@@ -315,6 +318,7 @@
     if (!st.ranges.length) st.ranges = [newRange()];
     ['fake', 'smear'].forEach(f => { const v = o && o[f]; st[f] = v === 'hide' ? 'hide' : !!v; });
     syncButton();
+    repaint();
     if ((st.fake || st.smear) && !read(CACHE_KEY)) load().catch(() => {});
   }
 

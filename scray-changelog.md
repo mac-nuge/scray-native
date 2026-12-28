@@ -4,6 +4,18 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### picker 15.180 · native 15.268 — test: date range filter with choice of date
+<!-- 2026-12-28T16:11Z -->
+- **Asked:** along with last n days, a custom filter with a start and end date, and a choice of the type of date, created by default.
+- **Now (native):** the funnel has **Date range**: From, To, and which date - Created, Modified, Played, Migrated or Released, the same as the Date sort. It applies as each is picked. Either end can be left empty. ✕ beside them clears the dates.
+- **Which files:** both days are included, by the phone's own time zone. A release date is taken as the day it says, and one that is only a year or month as its first day, as the sort does. A file without that date doesn't match. Dates put in backwards are swapped.
+- **With other filters:** a term like Last n days, so Additive adds to a tag or studio and Intersect narrows it. It has its own pill, counts for Clear all, and is kept in a saved state.
+- **Picker** has no funnel; it only names a date range in a state saved from native, and says it was left out.
+- **How:** `range` in `scray-filters.js`, read through the Date sort's own list of dates; `f.range` and `scrayDateRangeText` in `history.js`, both apps.
+- **Tested:** the real filter and history code in headless Chrome at phone size, in Toronto time: files either side of midnight at both ends, each end alone, played and released dates, no date, backwards, with a tag both ways, clear, and saved and put back the same. Not run on the phone, so not with the iPhone's own date picker.
+- **Note:** web-only, no IPA build needed.
+- **Files:** native `assets/web/scray-filters.js`, `assets/web/history.js`, `assets/web/style.css`, `assets/web/VERSION`; picker `history.js`, `VERSION`; `scray-changelog.md` in both.
+
 ### native 15.267 — test: score all unscored videos from performer menu
 <!-- 2026-12-28T15:11Z -->
 - **Asked:** a bulk score option in the menu a performer's name opens, for all of their unscored videos, with fewer taps than Bulk and filtering.

@@ -443,7 +443,7 @@ return Array.from(set || []).map(v => String(v)).filter(Boolean).sort((a, b) => 
      xoff   default excludes switched off
      types  file types picked, when they aren't what the app opens with;  umb  the Video / Images switches, the same
      score  [..];  orient, stash, bm, offline, hetz: the button's value;  uncat, var: 'only'
-     days, range, fake, smear: the funnel's (Native) - range is { by, from, to }, by the kind of date; fake and smear are true for only those, 'hide' to hide them;  basket: true
+     days, range, ranges, fake, smear: the funnel's (Native) - range is { by, from, to }, by the kind of date, and ranges is all of them when there are several (range is then the first, for an app from before that); fake and smear are true for only those, 'hide' to hide them;  basket: true
    A state from before this has no f: tapping it leaves these filters as they are, as it always did. */
 const HISTORY_TOGGLES = [   // key, button, label sync, what each value is called
     ["stash", "stashFilterToggleBtn", "syncStashFilterToggleLabel", { matched: "Stash matched", unmatched: "Not matched" }],
@@ -498,7 +498,8 @@ HISTORY_TOGGLES.forEach(([key, id]) => {
 });
 const m = window.scrayMisc && window.scrayMisc.get ? window.scrayMisc.get() : {};
 if (m.days) f.days = m.days;
-if (m.range) f.range = m.range;
+if (m.ranges && m.ranges.length) f.range = m.ranges[0];
+if (m.ranges && m.ranges.length > 1) f.ranges = m.ranges;
 if (m.fake) f.fake = m.fake;
 if (m.smear) f.smear = m.smear;
 if (window.scrayBasketOnly) f.basket = true;
@@ -540,13 +541,16 @@ HISTORY_TOGGLES.forEach(([key, id, sync, names]) => {
 if (f.stash && typeof window.scrayLoadStashState === "function") {
     window.scrayLoadStashState().then(() => { window.skipSearchScroll = true; if (typeof filterDisplayedByFilename === "function") filterDisplayedByFilename(); }).catch(() => {});
 }
-if (window.scrayMisc && window.scrayMisc.set) window.scrayMisc.set({ days: f.days, range: f.range, fake: f.fake, smear: f.smear });
-else historyFilterPills({ days: f.days, range: f.range, fake: f.fake, smear: f.smear }).forEach(p => missed.push(p[1]));
+if (window.scrayMisc && window.scrayMisc.set) window.scrayMisc.set({ days: f.days, ranges: historyDateRanges(f), fake: f.fake, smear: f.smear });
+else historyFilterPills({ days: f.days, range: f.range, ranges: f.ranges, fake: f.fake, smear: f.smear }).forEach(p => missed.push(p[1]));
 const basket = !!f.basket && !!(window.basketVideos || []).length;
 if (typeof window.scraySetBasketOnly === "function") window.scraySetBasketOnly(basket);
 if (f.basket && !basket) missed.push("Basket only (the basket is empty)");
 return missed;
 }
+
+/** A state's date ranges, one or several (native 15.272). */
+const historyDateRanges = (f) => (Array.isArray(f.ranges) ? f.ranges : f.range ? [f.range] : []);
 
 /** A date range in words (native 15.268's funnel): Created 1 Dec 2026 \u2013 24 Dec 2026, Released from \u2026, Played to \u2026 */
 window.scrayDateRangeText = function (r) {
@@ -561,7 +565,7 @@ function historyFilterPills(f) {
 const out = [];
 if (!f) return out;
 if (f.days) out.push(["misc", `\u{1F552} Last ${f.days} day${Number(f.days) === 1 ? "" : "s"}`]);
-if (f.range) out.push(["misc", `\u{1F4C5} ${window.scrayDateRangeText(f.range)}`]);
+historyDateRanges(f).forEach(r => out.push(["misc", `\u{1F4C5} ${window.scrayDateRangeText(r)}`]));
 [["fake", "Fake MP4"], ["smear", "Smearing MP4"]].forEach(([k, name]) => { if (f[k]) out.push(f[k] === "hide" ? ["not", `\u2212 ${name}`] : ["misc", name]); });
 if (f.basket) out.push(["misc", "\u{1F9FA} Basket only"]);
 if (Array.isArray(f.score)) out.push(["score", `Score (${f.score.map(s => Number(s) === 0 ? "N/A" : s).join(",")})`]);
@@ -577,7 +581,7 @@ return out;
 function historyStateTerms(st) {
 const f = st.f || {};
 return Object.values(st.inc || {}).reduce((n, a) => n + a.length, 0) + (st.parents || []).length
-    + (f.days ? 1 : 0) + (f.range ? 1 : 0) + (f.fake === true ? 1 : 0) + (f.smear === true ? 1 : 0);   // the funnel's are terms too: ANY / ALL spans them (not a hide)
+    + (f.fake === true ? 1 : 0) + (f.smear === true ? 1 : 0);   // the funnel's are terms too: ANY / ALL spans them (not a hide, and not a date, which always narrows)
 }
 
 /** Same filters = same state. A switch only counts where it changes anything. */

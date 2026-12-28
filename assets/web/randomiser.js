@@ -1276,7 +1276,7 @@ function scrayTotalFilterTerms() {
        return n + (s ? s.size : 0);
    }, 0) + ((window.scrayNoteKeywordFilter && window.scrayNoteKeywordFilter.size) || 0)
      + ((window.scrayStudioParentFilter && window.scrayStudioParentFilter.size) || 0)
-     + (window.scrayMisc ? window.scrayMisc.count() : 0);
+     + (window.scrayMisc ? window.scrayMisc.count() + window.scrayMisc.dates() : 0);
 }
 window.scrayTotalFilterTerms = scrayTotalFilterTerms;
 
@@ -2932,7 +2932,8 @@ window.scrayMisc?.addPills(container);
 // selected ANY and ALL return the same rows, so the pill would be advertising
 // a distinction that does not exist yet.
 if (typeof window.scrayTotalFilterTerms === 'function'
-    && window.scrayTotalFilterTerms() - (((window.scrayFacetFilters || {}).filetype || {}).size || 0) > 1) {
+    && window.scrayTotalFilterTerms() - (((window.scrayFacetFilters || {}).filetype || {}).size || 0)
+       - (window.scrayMisc ? window.scrayMisc.dates() : 0) > 1) {   // file types and dates always narrow, so the switch isn't about them
    const ixPill = document.createElement("span");
    ixPill.className = "floating-tag-pill " +
        (window.scrayTagIntersect ? "floating-tag-intersect" : "floating-tag-intersect-off");
@@ -3614,8 +3615,8 @@ const networkPicks = window.scrayStudioParentFilter && window.scrayStudioParentF
    ? Array.from(window.scrayStudioParentFilter).map(v => String(v).trim().toLowerCase())
    : [];
 
-// More filters (native 15.251, scray-filters.js): recently added, fake and
-// smearing MP4 - one term each, so Additive / Intersect spans them too.
+// More filters (native 15.251, scray-filters.js): fake and smearing MP4 - one
+// term each, so Additive / Intersect spans them too. The dates are further down.
 const miscTests = window.scrayMisc ? window.scrayMisc.tests() : [];
 
 if (includeAll.length > 0 || facetPicks.length > 0 || networkPicks.length > 0 || miscTests.length > 0) {
@@ -3675,6 +3676,10 @@ const fileTypePicks = (window.scrayFacetFilters || {}).filetype;
 if (fileTypePicks && fileTypePicks.size) {
    videos = videos.filter(rec => fileTypePicks.has(scrayFileTypeOf(rec)));
 }
+
+// Recently added and the date ranges (native 15.272, scray-filters.js), always AND, as a score is.
+const miscDates = window.scrayMisc ? window.scrayMisc.dateTest() : null;
+if (miscDates) videos = videos.filter(miscDates);
 
 // Umbrella VIDEO / IMAGES switches (native 15.137), AND with the rest. Skipped while both are on.
 if (window.scrayTypeUmbrella && !(window.scrayTypeUmbrella.video && window.scrayTypeUmbrella.image)) {

@@ -1270,7 +1270,7 @@ window.scraySetBasketOnly = function (on) {
   if (on === window.scrayBasketOnly) return;
   window.scrayBasketOnly = on;
   // > must not carry on through the whole basket once the mode is off.
-  if (!on && currentListContext === 'basket') currentListContext = 'main';
+  if (!on) window.scrayLeaveBasketList?.();
   window.scrayMpfsDropQueue?.();           // picks made before the change
   window.updateFloatingTagPillsFromCommon?.();
 };

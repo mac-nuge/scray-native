@@ -4,6 +4,15 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### picker 15.176 · native 15.262 — test: no 1pass or TeenMegaWorld links on performer profile
+<!-- 2026-12-28T00:20Z -->
+- **Asked:** take the 1passforallsites and TeenMegaWorld links off the performer profile, as they aren't needed any more. A performer with many pages there had a button for each, over 20 on one profile.
+- **Now:** a performer's profile has In library, Indexxx, Eporner, Porntrex and Unblur all. It no longer looks her pages up in the download log either.
+- **Unchanged:** the menu from tapping a performer's name still lists her members-site profiles, and so do the scene index and the download log.
+- **Tested:** `node --check`; the profile's row of buttons drawn from the edited code with stand-in data has the other five and neither site. Not run on the phone.
+- **Note:** web-only, no IPA build needed.
+- **Files:** `scray-stash-nav.js`, `VERSION`, `scray-changelog.md` in both (native's first two under `assets/web/`).
+
 ### picker 15.175 · native 15.261 — test: search hold menu over FLS
 <!-- 2026-12-26T13:19Z -->
 - **Asked:** in FLS, holding the search button should show its options; they were opening underneath the full screen player.

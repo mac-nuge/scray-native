@@ -345,8 +345,9 @@ window.removeFromHistoryByVideoId = removeFromHistoryByVideoId;
    and how long ago).
 
    Tap a state to put those filters and that search back - replacing the picks
-   and search armed now. Excludes, file types, score, orientation and the
-   Stash / BM toggles are left as they are. × forgets one (everywhere it shows).
+   and search armed now, and every other filter with them (picker 15.178 / native 15.265): excludes,
+   file types, score, orientation, the toggles, the funnel's recently added /
+   fake / smearing, basket only. See captureHistoryFilters. × forgets one (everywhere it shows).
    The one matching what's armed now has a green edge.
 
    The sort comes with it (native 15.170): a state also remembers the list's sort - every
@@ -422,7 +423,8 @@ else delete historyStateHids[hid];
 saveHistoryStateHids();
 }
 
-/** File types are a standing setting (mp4 on open), not a filter you play from. */
+/** File types are a standing setting (mp4 on open), not a filter you play from - they're kept with the other filters, below. */
+const historyEsc = (s) => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 function historyStateClasses() {
 return ["tag"].concat((window.SCRAY_FACET_CLASSES || []).filter(k => k !== "filetype"));
 }
@@ -435,8 +437,138 @@ function historySortedValues(set) {
 return Array.from(set || []).map(v => String(v)).filter(Boolean).sort((a, b) => a.localeCompare(b));
 }
 
+/* ---------- every other filter (picker 15.178 / native 15.265) ----------
+   st.f holds each filter that isn't where the list starts, and nothing for the rest, so {} is "none of these":
+     x      excludes, by class: { tag: [..], studio: [..] } - of the tags, only those past the default exclude list
+     xoff   default excludes switched off
+     types  file types picked, when they aren't what the app opens with;  umb  the Video / Images switches, the same
+     score  [..];  orient, stash, bm, offline, hetz: the button's value;  uncat, var: 'only'
+     days, fake, smear: the funnel's (Native);  basket: true
+   A state from before this has no f: tapping it leaves these filters as they are, as it always did. */
+const HISTORY_TOGGLES = [   // key, button, label sync, what each value is called
+    ["stash", "stashFilterToggleBtn", "syncStashFilterToggleLabel", { matched: "Stash matched", unmatched: "Not matched" }],
+    ["bm", "bookmarkFilterToggleBtn", "syncBookmarkFilterToggleLabel", { only: "Bookmarked", none: "No BM" }],
+    ["offline", "offlineOnlyToggleBtn", "syncOfflineOnlyToggleLabel", { only: "Offline", none: "Not offline" }],
+    ["hetz", "hetznerOnlyToggleBtn", "syncHetznerOnlyToggleLabel", { only: "Hetz", none: "No Hetz" }],
+    ["uncat", "uncataloguedToggleBtn", "syncUncataloguedToggleLabel", { only: "Uncat" }],
+    ["var", "variantOnlyToggleBtn", "syncVariantOnlyToggleLabel", { only: "Var" }],
+];
+/** File types, the Video / Images switches and basket only are how the list is set up: saved with the rest, but a play from them alone makes no state. */
+const HISTORY_SETUP_FILTERS = ["types", "umb", "basket"];
+
+const historyDefaultTypes = () => (document.getElementById("btnTYPE") && typeof window.scrayMp4OnOpen === "function" && window.scrayMp4OnOpen() ? ["mp4"] : []);
+const historySame = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+const historyExcludeSelect = () => (typeof $ === "function" ? $("#excludeTagSelect") : null);
+/** The default excludes this library has, spelt as the dropdown spells them. null: the list isn't read yet. */
+function historyDefaultExcludes() {
+const $x = historyExcludeSelect();
+if (!$x || !$x.length || !window.scrayDefaultExcludeTags) return null;
+const offered = new Set($x.find("option").map(function () { return this.value; }).get());
+return [...window.scrayDefaultExcludeTags].filter(t => offered.has(t));
+}
+
+function captureHistoryFilters() {
+const f = {}, x = {};
+const defaults = historyDefaultExcludes();
+if (defaults) {
+    const now = historyExcludeSelect().val() || [], low = new Set(now.map(t => t.toLowerCase()));
+    const std = new Set([...window.scrayDefaultExcludeTags].map(t => String(t).toLowerCase()));
+    const more = historySortedValues(now.filter(t => !std.has(t.toLowerCase())));
+    const off = historySortedValues(defaults.filter(t => !low.has(t.toLowerCase())));
+    if (more.length) x.tag = more;
+    if (off.length) f.xoff = off;
+}
+(window.SCRAY_FACET_CLASSES || []).forEach(k => {
+    const vals = historySortedValues((window.scrayFacetExcludes || {})[k]);
+    if (vals.length) x[k] = vals;
+});
+if (Object.keys(x).length) f.x = x;
+const picked = (window.scrayFacetFilters || {}).filetype;
+if (picked) { const types = historySortedValues(picked); if (!historySame(types, historyDefaultTypes())) f.types = types; }
+const u = window.scrayTypeUmbrella;
+if (u && !(u.video && !u.image)) f.umb = { video: !!u.video, image: !!u.image };
+const score = Array.from(window.selectedScoreFilters || []).map(Number).sort((a, b) => a - b);
+if (score.length) f.score = score;
+const orient = document.getElementById("orientationFilter");
+if (orient && orient.value && orient.value !== "any") f.orient = orient.value;
+HISTORY_TOGGLES.forEach(([key, id]) => {
+    const b = document.getElementById(id);
+    const v = !b ? "any" : "state" in b.dataset ? b.dataset.state : b.dataset.active === "1" ? "only" : "any";
+    if (v && v !== "any") f[key] = v;
+});
+const m = window.scrayMisc && window.scrayMisc.get ? window.scrayMisc.get() : {};
+if (m.days) f.days = m.days;
+if (m.fake) f.fake = true;
+if (m.smear) f.smear = true;
+if (window.scrayBasketOnly) f.basket = true;
+return f;
+}
+
+/** Put them back; whatever the state doesn't name goes to where the list starts. Returns the names of any this app or page doesn't have. */
+function applyHistoryFilters(f) {
+const missed = [];
+const x = f.x || {};
+(window.SCRAY_FACET_CLASSES || []).forEach(k => {
+    const set = (window.scrayFacetExcludes || {})[k];
+    if (!set) return;
+    set.clear();
+    (x[k] || []).forEach(v => set.add(v));
+});
+const defaults = historyDefaultExcludes();
+if (defaults && typeof window.scrayResetSelect === "function") {
+    const off = new Set(f.xoff || []);
+    const want = historySortedValues(new Set(defaults.filter(t => !off.has(t)).concat(x.tag || [])));
+    if (!historySame(want, historySortedValues(historyExcludeSelect().val()))) window.scrayResetSelect("#excludeTagSelect", want);
+}
+const picked = (window.scrayFacetFilters || {}).filetype;
+if (picked) { picked.clear(); (f.types || historyDefaultTypes()).forEach(t => picked.add(t)); }
+if (window.scrayTypeUmbrella) Object.assign(window.scrayTypeUmbrella, f.umb ? { video: !!f.umb.video, image: !!f.umb.image } : { video: true, image: false });
+if (window.selectedScoreFilters) { window.selectedScoreFilters.clear(); (f.score || []).forEach(s => window.selectedScoreFilters.add(Number(s))); }
+const orient = document.getElementById("orientationFilter");
+if (orient) { orient.value = f.orient || "any"; window.syncOrientationToggleLabel?.(); }
+else if (f.orient) missed.push(historyFilterPills({ orient: f.orient })[0][1]);
+HISTORY_TOGGLES.forEach(([key, id, sync, names]) => {
+    const b = document.getElementById(id), v = f[key] || "any";
+    const cycles = !!b && "state" in b.dataset;
+    if (v !== "any" && (!b || (!cycles && v !== "only"))) missed.push(names[v] || key);
+    if (!b) return;
+    if (cycles) b.dataset.state = v; else b.dataset.active = v === "only" ? "1" : "0";
+    if (typeof window[sync] === "function") window[sync]();
+});
+// As the Stash button does when it's switched on: a newer list of what's matched, then the pass again.
+if (f.stash && typeof window.scrayLoadStashState === "function") {
+    window.scrayLoadStashState().then(() => { window.skipSearchScroll = true; if (typeof filterDisplayedByFilename === "function") filterDisplayedByFilename(); }).catch(() => {});
+}
+if (window.scrayMisc && window.scrayMisc.set) window.scrayMisc.set({ days: f.days, fake: f.fake, smear: f.smear });
+else historyFilterPills({ days: f.days, fake: f.fake, smear: f.smear }).forEach(p => missed.push(p[1]));
+const basket = !!f.basket && !!(window.basketVideos || []).length;
+if (typeof window.scraySetBasketOnly === "function") window.scraySetBasketOnly(basket);
+if (f.basket && !basket) missed.push("Basket only (the basket is empty)");
+return missed;
+}
+
+/** [pill class, text] for each, in the order the row shows them. */
+function historyFilterPills(f) {
+const out = [];
+if (!f) return out;
+if (f.days) out.push(["misc", `\u{1F552} Last ${f.days} day${Number(f.days) === 1 ? "" : "s"}`]);
+if (f.fake) out.push(["misc", "Fake MP4"]);
+if (f.smear) out.push(["misc", "Smearing MP4"]);
+if (f.basket) out.push(["misc", "\u{1F9FA} Basket only"]);
+if (Array.isArray(f.score)) out.push(["score", `Score (${f.score.map(s => Number(s) === 0 ? "N/A" : s).join(",")})`]);
+if (f.orient) out.push(["toggle", f.orient === "L" ? "Landscape" : "Portrait"]);
+HISTORY_TOGGLES.forEach(([key, , , names]) => { if (f[key]) out.push(["toggle", names[f[key]] || key]); });
+if (Array.isArray(f.types)) (f.types.length ? f.types : ["any file type"]).forEach(t => out.push(["filetype", t]));
+if (f.umb) out.push(["filetype", f.umb.video ? "Video + images" : f.umb.image ? "Images only" : "No video or images"]);
+Object.keys(f.x || {}).forEach(k => f.x[k].forEach(v => out.push(["not", `\u2212 ${v}`])));
+(f.xoff || []).forEach(v => out.push(["toggle", `${v} not hidden`]));
+return out;
+}
+
 function historyStateTerms(st) {
-return Object.values(st.inc || {}).reduce((n, a) => n + a.length, 0) + (st.parents || []).length;
+const f = st.f || {};
+return Object.values(st.inc || {}).reduce((n, a) => n + a.length, 0) + (st.parents || []).length
+    + (f.days ? 1 : 0) + (f.fake ? 1 : 0) + (f.smear ? 1 : 0);   // the funnel's are terms too: ANY / ALL spans them
 }
 
 /** Same filters = same state. A switch only counts where it changes anything. */
@@ -452,6 +584,9 @@ const parts = [
 // The sort is part of the identity only for a state that has one, so a state
 // saved before sorts were kept recomputes to the signature it was saved under.
 if (Array.isArray(st.sort)) parts.push(st.sort.map(s => s.key + ":" + s.dir).join(","));
+// The other filters only when there are any (picker 15.178 / native 15.265), so a state without them is still the same one.
+const f = st.f || {}, on = Object.keys(f).sort();
+if (on.length) parts.push(on.map(k => [k, f[k]]));
 return JSON.stringify(parts);
 }
 
@@ -485,9 +620,10 @@ const st = {
     kwAll: !!window.scrayNoteKeywordIntersect,
     intersect: !!window.scrayTagIntersect,
     q: box ? String(box.value || "").trim() : "",
+    f: captureHistoryFilters(),
 };
-// Filters or a search make a state; a sort alone does not.
-if (!historyStateTerms(st) && !st.kw.length && !st.q) return null;
+// Any filter or a search makes a state; a sort alone does not.
+if (!historyStateTerms(st) && !st.kw.length && !st.q && !Object.keys(st.f).length) return null;
 const sort = historyCurrentSort();
 if (sort) st.sort = sort;
 st.sig = historyStateSig(st);
@@ -504,6 +640,7 @@ function commitHistoryState(listContext) {
 if (!HISTORY_STATE_CONTEXTS.has(listContext)) return null;
 const st = captureHistoryState();
 if (!st) return null;
+if (!historyStateTerms(st) && !st.kw.length && !st.q && Object.keys(st.f).every(k => HISTORY_SETUP_FILTERS.includes(k))) return null;
 const now = Date.now();
 const had = historyStates.find(s => s.sig === st.sig);
 const id = had ? had.id : `state-${now}-${Math.random().toString(36).slice(2, 8)}`;
@@ -514,9 +651,9 @@ saveHistoryStates();
 return id;
 }
 
-/** Put a state's filters and search back, in place of what's armed now. */
+/** Put a state's filters and search back, in place of what's armed now. Returns the names of any filters this app doesn't have. */
 function applyHistoryState(st) {
-if (!st || !st.inc) return;
+if (!st || !st.inc) return [];
 historyStateClasses().forEach(k => {
     const set = historyStateSet(k);
     if (!set) return;
@@ -554,6 +691,8 @@ window.scraySuppressScrollUntil = Date.now() + 1500;
 window.skipPanelAutoOpen = true;
 window.skipSearchScroll = true;
 
+const missed = st.f ? applyHistoryFilters(st.f) : [];
+
 // The tag dropdowns show what they hold, not commonSelectedTags - left as
 // they were, the next pick in one would put the old state's tags back.
 // Each is set to the state's tags it offers; its change handler then finds
@@ -573,6 +712,7 @@ if (typeof $ === "function" && typeof window.scrayResetSelect === "function") {
 if (typeof window.scrayRefreshFilters === "function") window.scrayRefreshFilters();
 else if (typeof filterDisplayedByFilename === "function") filterDisplayedByFilename();
 if (typeof window.syncFullscreenFilterPill === "function") window.syncFullscreenFilterPill();
+return missed;
 }
 
 /* ---------- Saved: states kept on the server, for every player (native 15.235, api saved_states_*) ----------
@@ -619,7 +759,7 @@ try {
 function saveHistoryStateToServer(st) {
 if (!st || !st.sig) return Promise.resolve(false);
 const keep = {};
-["sig", "inc", "parents", "kw", "kwAll", "intersect", "q", "sort"].forEach(k => { if (st[k] !== undefined) keep[k] = st[k]; });
+["sig", "inc", "parents", "kw", "kwAll", "intersect", "q", "sort", "f"].forEach(k => { if (st[k] !== undefined) keep[k] = st[k]; });
 return applyHistorySaved([{ op: "save", state: keep }], "☁ State saved");
 }
 function unsaveHistoryState(sig) {
@@ -697,6 +837,7 @@ const pill = (kind, text) => {
 historyStateClasses().forEach(k => (st.inc[k] || []).forEach(v => pill(k, v)));
 (st.parents || []).forEach(v => pill("studio", `${v} ▸`));
 (st.kw || []).forEach(v => pill("notekeyword", v));
+historyFilterPills(st.f).forEach(p => pill(p[0], p[1]));
 if (historyStateTerms(st) > 1) pill(st.intersect ? "and" : "or", st.intersect ? "ALL" : "ANY");
 if (st.q) pill("search", `🔍 ${st.q}`);
 if (Array.isArray(st.sort)) {
@@ -712,10 +853,10 @@ if (!woven) {
 }
 go.addEventListener("click", (e) => {
     e.stopPropagation();
-    applyHistoryState(st);
+    const missed = applyHistoryState(st);
     toggleHistory(false);
     const ok = window.showScoreConfirmation || (typeof showScoreConfirmation === "function" ? showScoreConfirmation : null);
-    if (ok) ok("✅ State applied");
+    if (ok) ok(missed.length ? `⚠ State applied, without ${historyEsc(missed.join(", "))}` : "✅ State applied", missed.length ? "#b26a00" : undefined);
 });
 row.appendChild(go);
 
@@ -877,6 +1018,11 @@ css.textContent = `
 #historyList .hsp-and { background: #222; }
 #historyList .hsp-or { background: #bbb; color: #222; }
 #historyList .hsp-sort { background: #555; }
+#historyList .hsp-misc { background: #0a7d8c; }
+#historyList .hsp-score { background: #ff9800; }
+#historyList .hsp-toggle { background: #3a6ea5; }
+#historyList .hsp-filetype { background: #5d6d7e; }
+#historyList .hsp-not { background: #c0392b; }
 #historyList .hsp-search { background: #fff; color: #222; border: 1px solid #999; }
 #historyList .history-state-meta { margin-left: auto; padding-left: 6px; font-size: 0.7rem; color: #888; white-space: nowrap; }
 #historyList .history-state-x { margin: 0; width: 34px; flex: 0 0 34px; padding: 0; border: 0; border-left: 1px solid #eee; background: #fafafa; color: #999; font-size: 1.05rem; cursor: pointer; }

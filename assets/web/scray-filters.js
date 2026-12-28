@@ -176,7 +176,17 @@
     document.body.appendChild(overlay);
   }
 
-  window.scrayMisc = { tests, count, addPills, clear };
+  // For a history state (native 15.265, history.js): what's on, and putting it back. The caller redraws the list.
+  const get = () => ({ days: st.days, fake: st.fake, smear: st.smear });
+  function set(o) {
+    st.days = Math.max(0, Math.round(+(o && o.days) || 0));
+    st.fake = !!(o && o.fake);
+    st.smear = !!(o && o.smear);
+    syncButton();
+    if ((st.fake || st.smear) && !read(CACHE_KEY)) load().catch(() => {});
+  }
+
+  window.scrayMisc = { tests, count, addPills, clear, get, set };
   // Loaded in the head, before the button is in the page.
   const bind = () => {
     document.getElementById('miscFilterBtn')?.addEventListener('click', open);

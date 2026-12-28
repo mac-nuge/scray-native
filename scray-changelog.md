@@ -4,6 +4,20 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### picker 15.178 · native 15.265 · browse 15.765 — test: any filter can be saved as a state
+<!-- 2026-12-28T01:30Z -->
+- **Asked:** why Last # days can't be saved as a state; allow any filter to be.
+- **Why:** a state only held the include picks, search and sort. Every other filter was left out, so with Last 7 days alone there was nothing to save, and with a tag as well the days were dropped.
+- **Now a state also holds:** recently added, fake and smearing MP4 (native), basket only, score, orientation, Stash, BM, Offline, Hetz, Uncat, Var, file types, the Video / Images switches, every exclude, and default excludes switched off. Each has a pill in States and Saved.
+- **Tapping one puts the whole set back.** A filter the state doesn't have goes to where the list normally starts.
+- **States from before** are as they were: tapping one changes only what it holds.
+- **Made by playing** as before, now from any filter. File types, the Video / Images switches and basket only don't make one alone, since they're how the list is set up. *Save what's set now* takes them.
+- **Between the apps:** a saved state with a filter the other app doesn't have (Last 7 days in Picker) applies the rest and says what it left out.
+- **How:** `st.f` in `history.js`, part of what makes two states different only when there's something in it. `scrayMisc.get` / `set` in native's `scray-filters.js`. `saved_states_apply` in `api.php` keeps `f`; it dropped fields it didn't know.
+- **Tested:** each app's real history code in headless Chrome with stand-in filters: everything set, saved, reset and put back the same; days alone; an old state; one from the other app; the pills. The server's save run on an in-memory database. Not run in the apps.
+- **Note:** web-only, no IPA build needed.
+- **Files:** picker `history.js`; native `assets/web/history.js`, `assets/web/scray-filters.js`; browse `api.php`; the version files and `scray-changelog.md` in each.
+
 ### picker 15.177 · native 15.264 — test: bulk button in corner row, dismiss on score message
 <!-- 2026-12-28T01:23Z -->
 - **Asked:** move the Bulk button to the corner buttons; and a ✕ to dismiss the message with Undo after scoring.

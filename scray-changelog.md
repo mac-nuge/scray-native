@@ -4,6 +4,18 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### native 15.267 — test: score all unscored videos from performer menu
+<!-- 2026-12-28T15:11Z -->
+- **Asked:** a bulk score option in the menu a performer's name opens, for all of their unscored videos, with fewer taps than Bulk and filtering.
+- **Now:** the menu has **★ Score N unscored videos**. Tap it, tap a number, done. The same **Undo** as bulk score follows, for 5 seconds. With none left the button is greyed out and says so.
+- **Where:** the name's menu from a list row, from the list of several performers and from the player; and the one on a performer's name in the Stash details.
+- **Which videos:** every one in the library that has them in its cast and no score (or 0), whatever is filtered and any video type. Scored ones are never touched. Left out: pictures, and files the default excludes hide, unless that exclude is switched off, since those would be scored unseen.
+- **How:** `performerScores` and `performerScoreButton` in `scray-bulk-select.js`, using bulk select's own score sheet (without its clear button) and saving. The menus are in `scray-stash-nav.js` and `file-operations.js`.
+- **Not in picker:** it has no bulk score yet.
+- **Tested:** in headless Chrome at phone size with a stand-in library: the count, scoring, Undo, cancel, one file failing, none left, a studio's menu without it, two performers on a row, the Stash details menu, and bulk select's own score as before. Not run on the phone.
+- **Note:** web-only, no IPA build needed.
+- **Files:** native `assets/web/scray-bulk-select.js`, `assets/web/scray-stash-nav.js`, `assets/web/file-operations.js`, `assets/web/VERSION`, `scray-changelog.md`.
+
 ### picker 15.179 · native 15.266 · browse 15.766 — test: hide fake and smearing MP4s, pause conversions, originals deleted
 <!-- 2026-12-28T15:03Z -->
 - **Asked:** filter out smearing and fake MP4s in native; the converter isn't deleting the source though the box is ticked; pause converter jobs, from the converter.

@@ -2868,6 +2868,10 @@ document.addEventListener('DOMContentLoaded', () => {
    not have caught up with the outbox yet. A file that isn't in the
    catalogue (a phone-only file in Native) skips the server step.
    Same stats as before, plus Time watched in Native too.
+
+   picker 15.181 / native 15.269: every date there is, the file's details, its
+   Stash scene, copies and linked versions. The server sends the lot in one
+   answer (video_stats, browse 15.768); what this device knows shows first.
    ========================================= */
 async function scrayStatsLocalRow(video) {
     const id = video && video.oneDriveId;
@@ -2908,11 +2912,11 @@ async function showVideoStatsModal(video) {
     modal.className = 'basket-json-modal';
     modal.id = 'scrayStatsModal';
     modal.innerHTML =
-        '<div class="basket-json-modal-content" style="max-width:500px;">' +
-          '<h3>📊 Video Stats</h3>' +
-          '<div class="scray-stats-body" style="text-align:left;margin:16px 0;font-size:0.9rem;">Loading&hellip;</div>' +
-          '<div class="scray-stats-note" style="font-size:.75rem;opacity:.6;margin:-8px 0 10px;"></div>' +
-          '<button type="button" class="modal-btn modal-btn-cancel scray-stats-close">Close</button>' +
+        '<div class="basket-json-modal-content" style="max-width:500px;display:flex;flex-direction:column;overflow:hidden;">' +
+          '<h3 style="flex:none;">📊 Video Stats</h3>' +
+          '<div class="scray-stats-body" style="flex:0 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;text-align:left;margin:12px 0;font-size:0.9rem;overflow-wrap:anywhere;">Loading&hellip;</div>' +
+          '<div class="scray-stats-note" style="flex:none;font-size:.75rem;opacity:.6;margin:-4px 0 8px;"></div>' +
+          '<button type="button" class="modal-btn modal-btn-cancel scray-stats-close" style="flex:none;">Close</button>' +
         '</div>';
     document.body.appendChild(modal);
     const bodyEl = modal.querySelector('.scray-stats-body');
@@ -2924,7 +2928,9 @@ async function showVideoStatsModal(video) {
     modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
     document.addEventListener('keydown', escHandler);
 
-    const paint = (local, server) => {
+    // more: the rest of video_stats' answer - copies, linked, stash and so on
+    const paint = (local, server, more) => {
+        more = more || {};
         const base = Object.assign({}, server || {}, video, local || {});
         const width = num(base.width), height = num(base.height);
         const sizeBytes = num(base.sizeBytes) || 0;
@@ -2966,30 +2972,119 @@ async function showVideoStatsModal(video) {
         const score = scoreOf(local) ?? scoreOf(video) ?? scoreOf(server);
         const notes = (local && local.notes) || video.notes || (server && server.notes) || '';
 
-        const viewsText = views === null ? '0' : String(views);
-        const watchedText = watched > 0 ? formatDuration(watched * 1000) : 'None yet';
-        const scoreText = score === null ? 'Not scored' : (Number(score) === 0 ? 'N/A' : score + '/10');
-        const when = (t) => t === null ? 'Never' : new Date(t).toLocaleString();
+        const copies = more.copies || [], linked = more.linked || [], stash = more.stash || null, own = more.own || null;
+        // A copy can have been catalogued before the row had a first seen of its own.
+        copies.forEach(c => { const t = time(c.first_seen_at); if (t !== null && (firstSeen === null || t < firstSeen)) firstSeen = t; });
 
-        const row = (k, v) => '<p style="margin:8px 0;"><strong>' + k + ':</strong> ' + v + '</p>';
-        const hr = '<hr style="margin:12px 0;border:none;border-top:1px solid #ddd;">';
+        const size = (n) => num(n) > 0 ? formatFileSize(num(n)) : 'Unknown';
+        /** A moment as this device's day and time; one that is only a date (a release) stays that day, or that month or year. */
+        const when = (v, none) => {
+            const raw = typeof v === 'string' ? v.trim() : v;
+            const only = typeof raw === 'string' && /^(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?$/.exec(raw);
+            if (only) return only[1] === '0000' ? none : new Date(+only[1], (only[2] || 1) - 1, +(only[3] || 1))
+                .toLocaleDateString('en-GB', Object.assign({ year: 'numeric' }, only[2] && { month: 'short' }, only[3] && { day: 'numeric' }));
+            const t = typeof raw === 'number' ? raw : time(raw);
+            if (t === null) return none;
+            const d = new Date(t);
+            return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) + ', ' +
+                d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+        };
+        const list = (v) => (Array.isArray(v) ? v : String(v || '').split(';')).map(x => String(x && x.name !== undefined ? x.name : x).trim()).filter(Boolean);
+
+        // File
+        const ext = (/\.([a-z0-9]{1,6})$/i.exec(base.filename || '') || [])[1];
+        const type = [ext && ext.toUpperCase(), base.mimeType].filter(Boolean).join(' · ');
+        let shape = '';
+        if (width && height) {
+            const r = width / height;
+            const named = [['16:9', 16 / 9], ['4:3', 4 / 3], ['21:9', 64 / 27], ['3:2', 1.5], ['5:4', 1.25], ['1:1', 1], ['9:16', 9 / 16], ['3:4', 0.75]]
+                .find(a => Math.abs(r / a[1] - 1) < 0.015);
+            shape = ' (' + (named ? named[0] : r.toFixed(2) + ':1') + (r > 1.02 ? ', landscape' : r < 0.98 ? ', portrait' : '') + ')';
+        }
+        const placeOf = (c) => c.source === 'hetzner' ? 'Hetzner' : c.source === 'onedrive' ? 'OneDrive' + (c.account_name ? ' (' + c.account_name + ')' : '') : (c.source || 'Unknown');
+        const onPhone = typeof window.isLocalVideo === 'function' && !!window.isLocalVideo(base);
+        const places = [...new Set((onPhone ? ['This phone'] : [])
+            .concat(copies.length ? copies.map(placeOf) : onPhone ? [] : scrayRowIsHetzner(base) ? ['Hetzner'] : [base.accountName].filter(Boolean)))];
+        const verdicts = { ok: 'No fault found', notmp4: 'Fake: another format under an .mp4 name', keyframes: 'At risk of smearing', noindex: 'No index', error: 'Couldn’t be read' };
+        const check = more.check ? (verdicts[more.check.verdict] || 'Not checked yet') + (more.check.verdict && more.check.checked_at ? ' (' + when(more.check.checked_at, '') + ')' : '') : '';
+        const oshash = (copies.find(c => c.oshash) || {}).oshash;
+
+        // Scene: the server's in full, or the names this device already has
+        const names = window.scrayStashNames && window.scrayStashNames.parts ? window.scrayStashNames.parts(base) : null;
+        const released = (stash && stash.release_date) || (window.scrayStashNames && window.scrayStashNames.releaseDate ? window.scrayStashNames.releaseDate(base) : '');
+        const scene = stash || (names ? { title: names.title, studio: names.studio, performers: names.performerListAll || names.performerList, tags: names.stashTagList, duration: names.durationSec } : null);
+        const methods = { oshash: 'fingerprint', phash: 'picture', manual: 'by hand', variant: 'from a linked version' };
+        let sceneLength = '';
+        if (scene && num(scene.duration) > 0) {
+            const off = durationMs > 0 ? Math.round(durationMs / 1000 - scene.duration) : 0;
+            sceneLength = formatDuration(scene.duration * 1000) + (Math.abs(off) >= 2 ? ' (this file is ' + formatDuration(Math.abs(off) * 1000) + (off > 0 ? ' longer)' : ' shorter)') : '');
+        }
+
+        // Yours
+        const viewsText = (views === null ? '0' : String(views)) + (own && num(own.view_count) !== views ? ' (' + own.view_count + ' on this version)' : '');
+        const watchedText = watched > 0 ? formatDuration(watched * 1000) + (durationMs > 0 ? ' (' + (watched * 1000 / durationMs).toFixed(1) + '× its length)' : '') : 'None yet';
+        const scoreText = score === null ? 'Not scored' : (Number(score) === 0 ? 'N/A' : score + '/10');
+        const localMarks = local && Array.isArray(local.bookmarks) ? local.bookmarks.length : null;
+        const marks = maxNum(localMarks, num(more.bookmarks));
+        const tally = srcs.reduce((n, s) => maxNum(n, num(s.f_tally)), null);
+
+        // Everything is escaped here, once. An empty value leaves its line out.
+        const row = (k, v) => v === null || v === undefined || v === '' ? '' : '<p style="margin:6px 0;"><strong>' + k + ':</strong> ' + esc(v) + '</p>';
+        const part = (title, rows) => { const h = rows.join(''); return h ? '<h4 style="margin:14px 0 6px;padding-top:12px;border-top:1px solid #ddd;font-size:.95rem;">' + title + '</h4>' + h : ''; };
+        const line = (v) => '<p style="margin:6px 0;">' + esc(v) + '</p>';
         bodyEl.innerHTML =
-            '<p style="margin:8px 0;"><strong>Filename:</strong><br>' + esc(base.filename || 'Unknown') + '</p>' +
+            '<p style="margin:0 0 8px;"><strong>Filename:</strong><br>' + esc(base.filename || 'Unknown') + '</p>' +
             '<p style="margin:8px 0;"><strong>Path:</strong><br>' + esc(base.path || 'Unknown') + '</p>' +
-            hr +
-            row('File Size', esc(sizeBytes ? formatFileSize(sizeBytes) : 'Unknown')) +
-            row('Duration', esc(durationMs ? formatDuration(durationMs) : 'Unknown')) +
-            row('Dimensions', width && height ? width + ' × ' + height : 'Unknown') +
-            row('Resolution', resolution) +
-            row('Average Bitrate', bitrateText) +
-            row('Quality', qualityText) +
-            hr +
-            row('Views', viewsText) +
-            row('Time watched', watchedText) +
-            row('Score', esc(scoreText)) +
-            row('First Seen', esc(firstSeen === null ? 'Unknown' : new Date(firstSeen).toLocaleString())) +
-            row('Last Played', esc(when(lastPlayed))) +
-            (notes ? '<p style="margin:8px 0;"><strong>Notes:</strong><br>' + esc(notes) + '</p>' : '');
+            row('Where', places.join(', ')) +
+            part('Dates', [
+                row('Released', when(released, '—')),
+                row('Created', when(base.createdDateTime, '—')),
+                row('Modified', when(base.lastModifiedDateTime ?? base.last_modified_date, '—')),
+                row('First seen', when(firstSeen, 'Unknown')),
+                row('Migrated', when(base.migrated_at, 'Never')),
+                row('Converted', more.made_from ? when(more.made_from.finished_at, '') : ''),
+                row('Downloaded', more.page ? when(more.page.done_at, '') : ''),
+                row('Stash matched', stash ? when(stash.matched_at, '') : ''),
+                row('Last played', when(lastPlayed, 'Never')),
+                row('Details last changed', when(server && server._updated_at, '')),
+            ]) +
+            part('File', [
+                row('Size', size(sizeBytes)),
+                row('Length', durationMs ? formatDuration(durationMs) : 'Unknown'),
+                row('Type', type),
+                row('Dimensions', width && height ? width + ' × ' + height + shape : 'Unknown'),
+                row('Resolution', resolution),
+                row('Average bitrate', bitrateText),
+                row('Quality', qualityText),
+                row('MP4 check', check),
+                row('Fingerprint', oshash),
+                row('Converted from', more.made_from ? more.made_from.src_name + ' (' + size(more.made_from.src_size) + ', at ' + more.made_from.quality + '% quality)' : ''),
+                row('Converted to', more.converted_to ? more.converted_to.out_name + ' (' + size(more.converted_to.out_bytes) + ')' : ''),
+                row('Downloaded from', more.page ? more.page.site : ''),
+            ]) +
+            part('Yours', [
+                row('Score', scoreText),
+                row('Views', viewsText),
+                row('Time watched', watchedText),
+                row('Bookmarks', marks === null ? '' : marks),
+                row('F tally', tally > 0 ? tally : ''),
+                row('Tags', list(base.tags).join(', ')),
+                notes ? '<p style="margin:6px 0;"><strong>Notes:</strong><br>' + esc(notes) + '</p>' : '',
+            ]) +
+            part('Scene', !scene ? [server ? line('No Stash match') : ''] : [
+                row('Title', scene.title),
+                row('Studio', scene.studio),
+                row('Performers', list(scene.performers).join(', ')),
+                row('Code', scene.code),
+                row('Director', scene.director),
+                row('Length on Stash', sceneLength),
+                row('Stash tags', list(scene.tags).join(', ')),
+                row('Matched', stash ? (stash.by_hand ? 'entered by hand' : methods[stash.method] || String(stash.method || '').replace(/_/g, ' ')) + (stash.edited ? ', with your changes' : '') : ''),
+            ]) +
+            part('Copies', copies.length > 1 || (copies.length && onPhone) ? copies.map(c =>
+                line(placeOf(c) + ' · ' + (c.path || c.filename) + ' · ' + size(c.file_size_bytes) + ' · first seen ' + when(c.first_seen_at, 'unknown'))) : []) +
+            part('Linked versions', linked.map(v =>
+                line(v.filename + ' · ' + size(v.file_size_bytes) + (num(v.width) && num(v.height) ? ' · ' + v.width + ' × ' + v.height : ''))));
     };
 
     const local = await scrayStatsLocalRow(video);
@@ -3002,11 +3097,13 @@ async function showVideoStatsModal(video) {
     if (!key || merged.inCatalogue === false || typeof window.scrayApiCall !== 'function') return;
     noteEl.textContent = 'Checking the catalogue…';
     try {
-        const res = await window.scrayApiCall('get', { params: { id: key } });
+        // An older server doesn't have video_stats: the row alone, then.
+        const res = await window.scrayApiCall('video_stats', { params: { id: key } })
+            .catch(() => window.scrayApiCall('get', { params: { id: key } }));
         if (!document.body.contains(modal)) return;
         const row = res && res.video;
         const server = row ? (typeof window.scrayDbRowToApp === 'function' ? window.scrayDbRowToApp(row) : row) : null;
-        if (server) paint(local, server);
+        if (server) paint(local, server, res);
         noteEl.textContent = server ? '' : 'Not in the catalogue - this device’s numbers only.';
     } catch (err) {
         if (document.body.contains(modal)) noteEl.textContent = 'Couldn’t reach the catalogue - this device’s numbers only.';

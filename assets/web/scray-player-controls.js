@@ -82,7 +82,13 @@ browser and the native app keep their own layouts.
   };
 
   function defaultLayout(mode) {
-    return forMode(mode).map(c => ({
+    const list = forMode(mode).slice();
+    if (mode === 'FLS') {           // style.css swaps X and the volume in FLS
+      const x = list.findIndex(c => c.k === 'random');
+      const v = list.findIndex(c => c.k === 'mute');
+      [list[x], list[v]] = [list[v], list[x]];
+    }
+    return list.map(c => ({
       k: c.k,
       s: c.virtual ? 'menu' : (HIDDEN_BY_DEFAULT[mode].includes(c.k) ? 'hide' : 'bar')
     }));

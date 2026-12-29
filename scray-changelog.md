@@ -4,6 +4,14 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### native 15.275 — test: swap volume and X in FLS
+<!-- 2026-12-29T05:54Z -->
+- **Asked:** in FLS, swap the places of the volume button and X on the player controls.
+- **Now:** the volume (with its slider where there is one) sits where X was, and X sits where the volume was. MPB and MPFS are unchanged, and so is picker.
+- **Settings > Player controls:** FLS's built-in layout shows the new order. A FLS layout already saved there keeps its own order.
+- **Note:** web-only, no IPA build needed.
+- **Files:** `assets/web/style.css`, `assets/web/scray-player-controls.js`, `assets/web/VERSION`, `scray-changelog.md`.
+
 ### native 15.274 — test: normal videos play after VLC
 <!-- 2026-12-29T01:19Z -->
 - **Reported:** after playing something in VLC, the normal player stops playing normal videos. Reported as happening again; no earlier fix is in this log.

@@ -4,6 +4,17 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### native 15.274 — test: normal videos play after VLC
+<!-- 2026-12-29T01:19Z -->
+- **Reported:** after playing something in VLC, the normal player stops playing normal videos. Reported as happening again; no earlier fix is in this log.
+- **Likely cause (from the code; not reproduced on a phone):** the VLC player claimed the phone's audio when it opened and never gave it back. VLC releases its own claim, but only some time after we ask it to stop, and by then the web player had already been told VLC was closed. While the app holds the audio, iOS keeps the web view's videos interrupted, so they won't play.
+- **Now (Swift):** only VLC claims the audio. Closing waits for VLC to stop, up to 2 s, gives the audio back, and only then tells the web player.
+- **Also (web):** a video started while VLC was closing was stopped by VLC's late closing message. It is now left alone.
+- **To check:** the console's `[vlc] closed` line now ends with whether the audio was released and how long it took.
+- **Tested:** the web half on the real page in headless Chrome with a pretend VLC. The Swift half needs an IPA build and a phone.
+- **Note:** needs a new IPA for the main fix; only the late closing message is web-only.
+- **Files:** `modules/scray-native/ios/ScrayVLCPlayer.swift`, `assets/web/player.js`, `assets/web/VERSION`, `scray-changelog.md`.
+
 ### native 15.273 — test: clear all works with basket only on
 <!-- 2026-12-28T21:10Z -->
 - **Reported:** clear filters is broken.

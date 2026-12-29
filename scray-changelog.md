@@ -4,6 +4,18 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### picker 15.185 · native 15.278 — test: one basket for picker and native
+<!-- 2026-12-29T13:38Z -->
+- **Reported:** the basket in Picker on desktop is not the one in Native.
+- **Why:** built that way in native 15.31: Picker kept the row `current_basket`, Native had `native_basket`.
+- **Now:** every Picker and Native use `native_basket`. Each shows what its own library has; the rest is kept and sent back in place. **Clear** empties it everywhere, from Picker too.
+- **Old basket:** the first updated Picker to start adds the old Picker basket to the shared one, and saves it as a list, **Picker basket before sharing**. That list also marks it as done.
+- **Why Native's row:** an older Picker (main is 15.20) drops what it cannot show when it saves. It keeps writing `current_basket`, so it cannot delete phone-only items, but it does not share the basket either.
+- **Server, iPhone apps:** `api.php` is unchanged and Native needs no update; its only change is a comment.
+- **Watch:** reload any Picker tab that was already open.
+- **Tested:** both sync files against a pretend server as two devices: the one-time combine, remove, add, Clear, a phone-only item, and a failed first pull. Not run on a real device or the live server.
+- **Files:** `assets/web/scray-basket-sync.js` (comment), `assets/web/VERSION`, `scray-changelog.md`.
+
 ### picker 15.184 · native 15.277 — test: bulk select in basket
 <!-- 2026-12-29T13:12Z -->
 - **Asked:** extend bulk select to the basket, so files can be selected there as in the list.

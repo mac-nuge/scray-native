@@ -1,11 +1,10 @@
 /**
  * scray-basket-sync.js — Native (native 15.31).
  *
- * Native's basket, shared by every install of Native - the same way Picker's
- * basket is shared by every Picker (Picker has its own copy of this file). The
- * two baskets are separate: Native's is the server's app_state row
- * 'native_basket' (api.php native_basket_get / native_basket_set, browse
- * 15.79), Picker's is 'current_basket'.
+ * One basket for every install of Native and every Picker (picker 15.185 /
+ * native 15.278; Picker has its own copy of this file): the server's app_state
+ * row 'native_basket' (api.php native_basket_get / native_basket_set, browse
+ * 15.79). Older Pickers used their own row, 'current_basket'.
  *
  * The row holds video_keys, not ids: a phone file's id is only good on that
  * phone, while the key is the same everywhere.

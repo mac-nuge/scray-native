@@ -4,6 +4,14 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### native 15.276 — test: Xb H< > join X on right in FLS
+<!-- 2026-12-29T06:00Z -->
+- **Asked:** in FLS, move Xb, H< and > to the right, next to X.
+- **Now:** X, Xb, H< and > sit together on the right, after fullscreen and before the ... button. The volume stays where 15.275 put it. MPB, MPFS and picker are unchanged.
+- **Settings > Player controls:** FLS's built-in layout shows the new order. A FLS layout already saved there keeps its own order.
+- **Note:** web-only, no IPA build needed.
+- **Files:** `assets/web/style.css`, `assets/web/scray-player-controls.js`, `assets/web/VERSION`, `scray-changelog.md`.
+
 ### native 15.275 — test: swap volume and X in FLS
 <!-- 2026-12-29T05:54Z -->
 - **Asked:** in FLS, swap the places of the volume button and X on the player controls.

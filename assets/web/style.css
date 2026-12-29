@@ -8731,13 +8731,17 @@ display: none !important;
 .misc-filter-status { font-size: 0.8rem; margin: 8px 0 0; }
 .misc-filter-status:empty { display: none; }
 
-/* native 15.275: FLS swaps X and the volume (mute + slider). Done with flex
-   order so the buttons stay where they are in the DOM: before X stays 0,
-   volume 1, the buttons between 2, X 3, everything after the volume 4. A FLS
+/* native 15.275: FLS swaps X and the volume (mute + slider). 15.276: Xb, H<
+   and > go to the right with X. Done with flex order so the buttons stay where
+   they are in the DOM: before X stays 0, volume 1, the buttons between 2,
+   X Xb H< > 3, everything after the volume 4. A FLS
    layout saved in Settings > Player controls sets its own inline order, which
    beats these. */
 body.manual-rotate-landscape .plyr__controls > .plyr-random-video ~ * { order: 2; }
 body.manual-rotate-landscape .plyr__controls > .plyr-random-video ~ [data-plyr="mute"],
 body.manual-rotate-landscape .plyr__controls > .plyr-random-video ~ [data-plyr="mute"] + .plyr__volume { order: 1; }
-body.manual-rotate-landscape .plyr__controls > .plyr-random-video { order: 3; }
+body.manual-rotate-landscape .plyr__controls > .plyr-random-video,
+body.manual-rotate-landscape .plyr__controls > .plyr-random-video ~ .plyr-random-bookmark,
+body.manual-rotate-landscape .plyr__controls > .plyr-random-video ~ .plyr-history-sequence,
+body.manual-rotate-landscape .plyr__controls > .plyr-random-video ~ .plyr-play-next { order: 3; }
 body.manual-rotate-landscape .plyr__controls > .plyr-random-video ~ [data-plyr="mute"] ~ :not(.plyr__volume) { order: 4; }

@@ -82,11 +82,14 @@ browser and the native app keep their own layouts.
   };
 
   function defaultLayout(mode) {
-    const list = forMode(mode).slice();
-    if (mode === 'FLS') {           // style.css swaps X and the volume in FLS
-      const x = list.findIndex(c => c.k === 'random');
-      const v = list.findIndex(c => c.k === 'mute');
-      [list[x], list[v]] = [list[v], list[x]];
+    let list = forMode(mode);
+    if (mode === 'FLS') {
+      // As style.css has it in FLS: the volume in X's old place, and X Xb H< >
+      // where the volume was.
+      const right = ['random', 'randomBm', 'history', 'next'];
+      list = list.filter(c => !right.includes(c.k) && c.k !== 'mute');
+      list.splice(list.findIndex(c => c.k === 'lock') + 1, 0, BY_KEY.mute);
+      list.splice(list.findIndex(c => c.k === 'fullscreen') + 1, 0, ...right.map(k => BY_KEY[k]));
     }
     return list.map(c => ({
       k: c.k,

@@ -13342,11 +13342,13 @@ window.scrayPlayInVlc = function (video, startAt, previewOnly, onUnavailable, op
     const lo = document.getElementById('plyr-loading-overlay');
     if (lo) lo.style.display = 'none';
     console.log(`[vlc] playing ${video.filename}`);
+    const playGen = window.scrayPlayGen;
 
     window.ScrayBridge.vlcPlay(job).then((res) => {
         res = res || {};
         const watched = Math.floor(Number(res.watched) || 0);
-        console.log(`[vlc] closed ${video.filename} - ${watched}s watched${res.next ? ', next' : ''}`);
+        console.log(`[vlc] closed ${video.filename} - ${watched}s watched${res.next ? ', next' : ''}`
+            + (res.audioReleased === undefined ? '' : `, audio ${res.audioReleased ? 'released' : 'NOT released'} after ${res.releaseMs} ms`));
         const trackOn = typeof window.queueExcelUpdate === 'function'
             && (typeof window.isAutoTrackEnabled !== 'function' || window.isAutoTrackEnabled());
         if (!previewOnly && trackOn && watched >= SCRAY_VIEW_THRESHOLD_S) {
@@ -13358,6 +13360,8 @@ window.scrayPlayInVlc = function (video, startAt, previewOnly, onUnavailable, op
             window.queueExcelUpdate(video, { add_time_viewed: watched })
                 .catch(err => console.warn('[vlc] time not recorded:', err));
         }
+        // Another video was started while VLC was closing (native 15.274): leave it be.
+        if (window.scrayPlayGen !== playGen) return;
         if (res.next && typeof window.playNextInCurrentList === 'function') {
             window.playNextInCurrentList();
         } else if (typeof opts.onClose === 'function') {

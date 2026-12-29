@@ -246,8 +246,8 @@ final class ScrayVLCPlayerController: UIViewController, VLCMediaPlayerDelegate, 
         super.viewDidAppear(animated)
         guard !didStart else { return }
         didStart = true
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
-        try? AVAudioSession.sharedInstance().setActive(true)
+        // The phone's audio is VLC's to claim, when it has sound to play. This used
+        // to claim it here too, and nothing ever gave that back (native 15.274).
         wasIdleTimerDisabled = UIApplication.shared.isIdleTimerDisabled
         UIApplication.shared.isIdleTimerDisabled = true
         spinner.startAnimating()
@@ -960,9 +960,38 @@ final class ScrayVLCPlayerController: UIViewController, VLCMediaPlayerDelegate, 
         player.delegate = nil
         player.stop()
         UIApplication.shared.isIdleTimerDisabled = wasIdleTimerDisabled
+        let since = CACurrentMediaTime()
         dismiss(animated: true) {
-            cb(result)
-            completion?()
+            self.releaseAudio(since: since) { released in
+                var out = result
+                out["audioReleased"] = released
+                out["releaseMs"] = Int((CACurrentMediaTime() - since) * 1000)
+                cb(out)
+                completion?()
+            }
+        }
+    }
+
+    // ⚙️ How long closing waits, at most, for VLC to let go of the audio.
+    private static let releaseWait: TimeInterval = 2
+
+    /// Gives the phone's audio back before the web player is told VLC has closed
+    /// (native 15.274). player.stop() only asks: VLC stops on its own thread, and
+    /// says it has stopped a moment before it is done with the audio. While this
+    /// app still holds it, iOS keeps the web view's videos interrupted.
+    /// Holds on to self, and so to the player, until then.
+    private func releaseAudio(since: CFTimeInterval, done: @escaping (Bool) -> Void) {
+        let late = CACurrentMediaTime() - since > Self.releaseWait
+        let again = {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { self.releaseAudio(since: since, done: done) }
+        }
+        guard late || player.state == .stopped else { again(); return }
+        DispatchQueue.global(qos: .userInitiated).async {
+            // Fails while VLC's sound is still running.
+            let ok = (try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)) != nil
+            DispatchQueue.main.async {
+                if ok || late { done(ok) } else { again() }
+            }
         }
     }
 }

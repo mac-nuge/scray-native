@@ -4,6 +4,17 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### picker 15.184 · native 15.277 — test: bulk select in basket
+<!-- 2026-12-29T13:12Z -->
+- **Asked:** extend bulk select to the basket, so files can be selected there as in the list.
+- **Now:** with Bulk on, a tap on a basket line ticks it and hold-then-drag takes a run, scrolling the panel at its edges. It is the same selection as the list: one count, one bar, and a file in both shows ticked in both.
+- **Folders:** a basket folder line has **Select folder** too.
+- **Select all** still means the whole main list; ticks made in the basket no longer count towards it.
+- **Unchanged:** the basket's own **Select all** / **Remove selected** / **Clear selection** / **More** use its own number ticks, made with Bulk off. Drag-to-reorder a single line is off while Bulk is on. In a basket opened over the fullscreen player, where the bulk bar is hidden, taps behave as usual.
+- **Tested:** the real row, basket and bulk select code of each app in headless Chrome at phone size, with made-up files: tap, a file in both lists, Select all and none, a drag with auto-scroll, fullscreen, Bulk off, Select folder. Not run on the phone.
+- **Note:** web-only, no IPA build needed.
+- **Files:** `assets/web/scray-bulk-select.js`, `assets/web/render.js`, `assets/web/style.css`, `assets/web/VERSION`, `scray-changelog.md`.
+
 ### native 15.276 — test: Xb H< > join X on right in FLS
 <!-- 2026-12-29T06:00Z -->
 - **Asked:** in FLS, move Xb, H< and > to the right, next to X.

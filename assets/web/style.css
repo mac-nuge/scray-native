@@ -8538,20 +8538,23 @@ then drag selects a run. The number/studio no longer select on their own.
 }
 
 /* No text selection or iOS callout while the finger is picking lines. */
-body.scray-bulk-mode #taggedVideosContainer li.lc-row {
+body.scray-bulk-mode :is(#taggedVideosContainer, #basketList) li.lc-row {
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
   cursor: pointer;
 }
 
-#taggedVideosContainer li.lc-row.lc-bulk-selected > .lc-line {
+:is(#taggedVideosContainer, #basketList) li.lc-row.lc-bulk-selected > .lc-line {
   background: #ffd84a;
 }
 
-#taggedVideosContainer li.lc-row.lc-bulk-selected > .lc-line .lc-cell {
+:is(#taggedVideosContainer, #basketList) li.lc-row.lc-bulk-selected > .lc-line .lc-cell {
   color: #000;
 }
+
+/* Room to scroll the basket's last lines up from behind the bar. */
+body.scray-bulk-mode #basketList { padding-bottom: 90px; }
 
 #bulkActionBar {
   position: fixed;

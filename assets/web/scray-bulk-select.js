@@ -18,8 +18,14 @@
 // instead. Selection is kept by video id, and a MutationObserver re-paints
 // rows as they come back. Nothing in render.js had to change.
 //
-// The history and basket lists have their own tick on the number
-// (cfg.select) - they are not in SCRAY_BULK_LISTS, so the two never meet.
+// The history and basket lists have their own tick on the number (cfg.select).
+// History is not in SCRAY_BULK_LISTS, so those two never meet.
+//
+// native 15.277: the basket takes part too. While the mode is on its lines
+// select exactly as the main list's do, into the same selection, and its folder
+// lines get Select folder. A tap on a line never reaches the basket's own tick
+// or drag-to-reorder (a folder group's line still drags). Over the fullscreen
+// player the bar is hidden, so the basket there behaves as usual.
 //
 // picker 15.117 / native 15.139: a bulk ohash (fingerprint) check against Stash
 // - the same quick lookup the Stash modal does on open - matching the ones
@@ -37,8 +43,8 @@
   if (window.__scrayBulkSelectBound) return;
   window.__scrayBulkSelectBound = true;
 
-  // ⚙️ Which lists take part. The main list, and only the main list.
-  const SCRAY_BULK_LISTS = ['taggedVideosContainer'];
+  // ⚙️ Which lists take part: the main list and the basket.
+  const SCRAY_BULK_LISTS = ['taggedVideosContainer', 'basketList'];
   // ⚙️ Gap between the action bar and the corner buttons it sits above.
   const BAR_GAP_PX = 8;
   // ⚙️ How long a finger has to rest on a line before a drag selects rather
@@ -75,7 +81,11 @@
     const li = el?.closest?.('li.lc-row');
     if (!li || !li._scrayVideo) return null;            // group lines have no file
     const host = li.closest('#' + SCRAY_BULK_LISTS.join(', #'));
-    return host ? li : null;
+    if (!host) return null;
+    // A basket opened over the fullscreen player has no bar to act with.
+    const cl = document.body.classList;
+    if (host.id === 'basketList' && cl.contains('fullscreen-active') && !cl.contains('fls-peek')) return null;
+    return li;
   };
 
   // ---------------------------------------------------------------- painting
@@ -171,7 +181,7 @@
     if (count) count.textContent = String(n);
     const all = bar.querySelector('.bulk-all');
     if (all) {
-      const everything = n > 0 && n >= listVideos().length;
+      const everything = wholeListSelected();
       all.textContent = everything ? 'Select none' : 'Select all';
     }
     bar.querySelectorAll('.bulk-basket, .bulk-refresh, .bulk-score, .bulk-stash, .bulk-upload, .bulk-rename, .bulk-move, .bulk-download, .bulk-delete')
@@ -209,9 +219,15 @@
     return list.filter(v => v && idOf(v));
   }
 
+  /** Every file of the main list is ticked, whatever else (basket) is too. */
+  function wholeListSelected() {
+    const all = listVideos();
+    return all.length > 0 && all.every(v => selected.has(idOf(v)));
+  }
+
   function selectAll() {
     const all = listVideos();
-    if (all.length && selected.size >= all.length) { clearSelection(); return; }
+    if (wholeListSelected()) { clearSelection(); return; }
     all.forEach(v => selected.set(idOf(v), v));
     // Anything on screen the list array doesn't know about (it shouldn't
     // happen, but a half-finished render would otherwise look unselected).
@@ -241,7 +257,7 @@
 
   function startDrag(li) {
     const adding = !selected.has(idOf(li._scrayVideo));
-    drag = { adding };
+    drag = { adding, list: li.closest('#' + SCRAY_BULK_LISTS.join(', #')) };
     setSelected(li, adding);
   }
 
@@ -256,7 +272,7 @@
 
   /** What scrolls the list - the nearest scrolling box, else the page. */
   function scrollerFor(el) {
-    for (let n = el?.parentElement; n && n !== document.body; n = n.parentElement) {
+    for (let n = el; n && n !== document.body; n = n.parentElement) {
       const oy = getComputedStyle(n).overflowY;
       if ((oy === 'auto' || oy === 'scroll') && n.scrollHeight > n.clientHeight) return n;
     }
@@ -266,12 +282,18 @@
   function edgeLoop() {
     edgeRaf = 0;
     if (!drag || !lastPoint) return;
-    const h = window.innerHeight;
+    // The edges are those of what scrolls: the basket panel stops short of the
+    // screen's top and bottom. The page's own edges are the screen's.
+    const sc = scrollerFor(drag.list);
+    const page = sc === document.scrollingElement || sc === document.documentElement;
+    const box = page ? null : sc.getBoundingClientRect();
+    const top = box ? Math.max(0, box.top) : 0;
+    const bottom = box ? Math.min(window.innerHeight, box.bottom) : window.innerHeight;
+    const above = lastPoint.y - top, below = bottom - lastPoint.y;
     let dy = 0;
-    if (lastPoint.y < EDGE_PX) dy = -EDGE_SPEED * (1 - lastPoint.y / EDGE_PX);
-    else if (lastPoint.y > h - EDGE_PX) dy = EDGE_SPEED * (1 - (h - lastPoint.y) / EDGE_PX);
+    if (above < EDGE_PX) dy = -EDGE_SPEED * Math.min(1, 1 - above / EDGE_PX);
+    else if (below < EDGE_PX) dy = EDGE_SPEED * Math.min(1, 1 - below / EDGE_PX);
     if (dy) {
-      const sc = scrollerFor(containers()[0]);
       sc.scrollTop += Math.round(dy) || Math.sign(dy);
       dragTo(lastPoint.x, lastPoint.y);
     }
@@ -512,7 +534,8 @@
 
   /** Each file's score now. The list's own copy first: a ticked one is as old as its tick, and may have been scored since. */
   function scoresNow(videos) {
-    const live = new Map(listVideos().map(v => [idOf(v), v]));
+    // The basket's copy for a file ticked there that the main list doesn't have.
+    const live = new Map([...(window.basketVideos || []), ...listVideos()].map(v => [idOf(v), v]));
     return videos.map(v => { const x = live.get(idOf(v)) || v, s = x.user_score ?? x.userScore; return s === undefined || s === '' ? null : s; });
   }
 

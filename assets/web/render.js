@@ -1659,14 +1659,14 @@ function scrayBuildGroupRow(group, number, cfg) {
   });
 
   // Select folder (picker 15.138 / native 15.182): only while bulk select is on,
-  // and only in the main list, which is the one the mode works on. It ticks
+  // and only in the lists the mode works on (main and basket). It ticks
   // every file in the folder, so the bulk bar's actions then apply to them.
   const selectBtn = document.createElement('button');
   selectBtn.type = 'button';
   selectBtn.className = 'lc-group-select';
   const syncSelectBtn = () => {
     const bulk = window.scrayBulkSelection;
-    const show = list === 'main' && !!bulk && typeof bulk.isOn === 'function' && bulk.isOn();
+    const show = (list === 'main' || list === 'basket') && !!bulk && typeof bulk.isOn === 'function' && bulk.isOn();
     selectBtn.hidden = !show;
     if (!show) return;
     const all = bulk.hasAll(group.members);
@@ -1881,7 +1881,7 @@ function scrayRefreshGroupBasketState() {
 
 /** Select folder follows bulk select: shown while the mode is on, worded by whether every file is ticked. */
 document.addEventListener('scray-bulk-change', () => {
-  document.querySelectorAll('#taggedVideosContainer li.lc-group').forEach(g => {
+  document.querySelectorAll('#taggedVideosContainer li.lc-group, #basketList li.lc-group').forEach(g => {
     if (typeof g._scraySyncGroupBulk === 'function') g._scraySyncGroupBulk();
   });
 });

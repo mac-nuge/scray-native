@@ -20,6 +20,10 @@
 // both, by any date the Date sort offers. The days are the phone's own, both ends
 // included; a file without that date never matches.
 //
+// Multi-state (picker 15.186 / native 15.279): several saved states played from
+// together, by the shares you give. Its button opens its own page of the modal
+// (scray-multi-state.js).
+//
 // Every choice but the dates is a toggle button like the main page's (native
 // 15.272): grey is off, and tapping goes round what it can be.
 //
@@ -92,7 +96,7 @@
 
   const keyOf = (v) => v.videoKey || (v.filename ? window.scrayVideoKey(v.filename) : '');
   const count = () => (st.fake === true ? 1 : 0) + (st.smear === true ? 1 : 0);   // the terms Additive / Intersect spans
-  const dates = () => (st.days ? 1 : 0) + ranges().length;   // the ones that always narrow
+  const dates = () => (st.days ? 1 : 0) + ranges().length + (window.scrayMulti?.on() ? 1 : 0);   // the ones that always narrow, and multi-state
   const hiding = () => ['fake', 'smear'].filter(f => st[f] === 'hide');
 
   // native 15.253: a flagged file's name is coloured wherever it is listed - a
@@ -166,6 +170,7 @@
       p.addEventListener('click', () => { off(); refresh(); });
       container.appendChild(p);
     };
+    window.scrayMulti?.addPill(container);
     if (st.days) add(`\u{1F552} ${dayText(st.days)}`, () => { st.days = 0; });
     st.ranges.forEach(row => { const r = rangeOf(row); if (r) add(`\u{1F4C5} ${window.scrayDateRangeText(r)}`, () => dropRange(row)); });
     ['fake', 'smear'].forEach(f => { if (st[f]) add((st[f] === 'hide' ? '\u2212 ' : '') + FLAG_NAMES[f], () => { st[f] = false; }, st[f] === 'hide'); });
@@ -174,6 +179,7 @@
   function clear() {
     st.fake = st.smear = false;
     st.days = 0;
+    window.scrayMulti?.clear();
     st.ranges = [newRange()];
     syncButton();
     repaint();
@@ -192,6 +198,7 @@
         <h3>Filters</h3>
         <div class="misc-filter-toggles">
           <button type="button" class="misc-filter-toggle" data-f="basket"></button>
+          <button type="button" class="misc-filter-toggle" data-f="multi"></button>
           ${Object.keys(FLAG_NAMES).map(f => `<button type="button" class="misc-filter-toggle" data-flag="${f}"></button>`).join('')}
         </div>
         <p class="misc-filter-note">Fake and smearing only know files that Check MP4s has checked: one it hasn't is never hidden.</p>
@@ -223,11 +230,14 @@
       b.setAttribute('aria-pressed', String(!!look));
     };
     const basketBtn = overlay.querySelector('[data-f="basket"]');
+    const multiBtn = overlay.querySelector('[data-f="multi"]');
     const flagBtns = [...overlay.querySelectorAll('[data-flag]')];
     const dayBtns = [...overlay.querySelectorAll('[data-days]')];
     function paintToggles() {
       basketBtn.disabled = !basketCount;
       show(basketBtn, `\u{1F9FA} Basket only${basketCount ? ` (${basketCount})` : ' (basket is empty)'}`, window.scrayBasketOnly ? 'on' : '');
+      multiBtn.hidden = !window.scrayMulti;
+      if (window.scrayMulti) show(multiBtn, window.scrayMulti.label(), window.scrayMulti.on() ? 'on' : '');
       flagBtns.forEach(b => {
         const v = st[b.dataset.flag], name = FLAG_NAMES[b.dataset.flag];
         show(b, v === 'hide' ? `No ${name.charAt(0).toLowerCase()}${name.slice(1)}` : v ? `${name} only` : name, v === 'hide' ? 'hide' : v ? 'on' : '');
@@ -236,6 +246,8 @@
     }
     paintToggles();
     basketBtn.addEventListener('click', () => { window.scraySetBasketOnly?.(!window.scrayBasketOnly); syncButton(); paintToggles(); });
+    const main = overlay.querySelector('.misc-filter-content');
+    multiBtn.addEventListener('click', () => { main.hidden = true; window.scrayMulti.open(overlay, () => { main.hidden = false; paintToggles(); }); });
     dayBtns.forEach(b => b.addEventListener('click', () => {
       st.days = st.days === +b.dataset.days ? 0 : +b.dataset.days;   // tapping the one that's on switches it off
       paintToggles();
@@ -322,7 +334,16 @@
     if ((st.fake || st.smear) && !read(CACHE_KEY)) load().catch(() => {});
   }
 
-  window.scrayMisc = { tests, count, dateTest, dates, hideTest, hiding: () => hiding().length, addPills, clear, get, set };
+  /** Runs fn with these in place of what's set, and nothing on screen touched: one of multi-state's states. */
+  function during(o, fn) {
+    const was = { ...st };
+    st.days = Math.max(0, Math.round(+o.days || 0));
+    st.ranges = (o.ranges || []).map(r => ({ by: dateTypes().some(t => t.key === r.by) ? r.by : 'created', from: r.from || '', to: r.to || '' }));
+    ['fake', 'smear'].forEach(f => { st[f] = o[f] === 'hide' ? 'hide' : !!o[f]; });
+    try { return fn(); } finally { Object.assign(st, was); }
+  }
+
+  window.scrayMisc = { during, tests, count, dateTest, dates, hideTest, hiding: () => hiding().length, addPills, clear, get, set };
   // Loaded in the head, before the button is in the page.
   const bind = () => {
     document.getElementById('miscFilterBtn')?.addEventListener('click', open);

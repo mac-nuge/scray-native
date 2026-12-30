@@ -3582,10 +3582,21 @@ return ((mins * 60) + secs) * 1000;
 Filtering Functions
 ========================================= */
 async function getFilteredVideos(includeTags, excludeTags, minDurationMs, maxDurationMs) {
-let videos = await getAllVideos();
+const all = await getAllVideos();
 // Offline count for the Offline button (native 15.13): the whole library,
 // before any filter narrows it.
-if (typeof window.scrayCountOffline === "function") window.scrayCountOffline(videos);
+if (typeof window.scrayCountOffline === "function") window.scrayCountOffline(all);
+const run = (videos, inc, exc) => scrayFilterPass(videos, inc, exc, minDurationMs, maxDurationMs, all);
+// Multi-state (scray-multi-state.js): the same pass once for each state it plays from.
+if (window.scrayMulti?.on()) return window.scrayMulti.filter(all, includeTags, excludeTags, run);
+return run(all, includeTags, excludeTags);
+}
+
+/**
+ * Every filter that's on, over `videos`. `all` is the whole library, which Duplicates only counts names in.
+ * It must not wait for anything: multi-state runs it with one state's filters standing in for the page's.
+ */
+function scrayFilterPass(videos, includeTags, excludeTags, minDurationMs, maxDurationMs, all) {
 
 // ✅ Use arguments if provided, otherwise pull from commonSelectedTags
 let includeAll;
@@ -3752,9 +3763,8 @@ videos = videos.filter(rec => {
 const duplicatesOnly = document.getElementById("filterDuplicatesOnly")?.checked;
 if (duplicatesOnly) {
  // Build a frequency map of filenames (case-insensitive)
- const allVideos = await getAllVideos();
  const filenameMap = new Map();
- allVideos.forEach(v => {
+ all.forEach(v => {
      if (v.filename) {
          const lowerName = v.filename.toLowerCase();
          filenameMap.set(lowerName, (filenameMap.get(lowerName) || 0) + 1);
@@ -3965,6 +3975,9 @@ async function scrayPlayPool() {
 }
 window.scrayPlayPool = scrayPlayPool;
 
+/** Multi-state: the part of that list a random play picks from - one state's, by the shares. Else all of it. */
+function scrayStatePool(pool) { return window.scrayMulti ? window.scrayMulti.deal(pool) : pool; }
+
 /**
  * X's pick, made ahead of time (native 15.215): the MPFS swipe chooses its
  * random next video before the swipe, so it can preload the start of it. The
@@ -3976,8 +3989,9 @@ window.scrayRandomFilteredPick = async function () {
   const pool = await scrayPlayPool();
   if (!pool || !pool.length) return null;
   const idOf = v => v.oneDriveId ?? v.idFromAPI ?? null;
-  const eligible = pool.filter(v => !recentlyPlayedVideos.includes(idOf(v)));
-  const finalPool = eligible.length ? eligible : pool;
+  const statePool = scrayStatePool(pool);
+  const eligible = statePool.filter(v => !recentlyPlayedVideos.includes(idOf(v)));
+  const finalPool = eligible.length ? eligible : statePool;
   const video = finalPool[Math.floor(Math.random() * finalPool.length)];
   return video ? { video, index: Math.max(0, pool.indexOf(video)) } : null;
 };
@@ -4545,7 +4559,7 @@ let count = parseInt(document.getElementById("randomCount").value, 10);
 if (isNaN(count) || count <= 0) count = 10;
 if (count > videos.length) count = videos.length;
 
-const shuffled = [...videos].sort(() => 0.5 - Math.random());
+const shuffled = window.scrayMulti?.on() ? window.scrayMulti.mix(videos) : [...videos].sort(() => 0.5 - Math.random());
  await renderPlaylist(shuffled.slice(0, count));
 }
 
@@ -5176,11 +5190,12 @@ alert("No videos match current filters");
 return;
 }
 
-const eligibleVideos = videosToChooseFrom.filter(v => {
+const statePool = scrayStatePool(videosToChooseFrom);   // multi-state: one state's part of it
+const eligibleVideos = statePool.filter(v => {
 const vidId = v.oneDriveId ?? v.idFromAPI ?? null;
 return !recentlyPlayedVideos.includes(vidId);
 });
-const finalPool = eligibleVideos.length > 0 ? eligibleVideos : videosToChooseFrom;
+const finalPool = eligibleVideos.length > 0 ? eligibleVideos : statePool;
 
 if (finalPool.length === 0) {
 alert("No videos available in database");
@@ -5285,11 +5300,12 @@ alert("No videos match current filters");
 return;
 }
 
-const eligibleTime = videosToChooseFrom.filter(v => {
+const statePool = scrayStatePool(videosToChooseFrom);   // multi-state: one state's part of it
+const eligibleTime = statePool.filter(v => {
 const vidId = v.oneDriveId ?? v.idFromAPI ?? null;
 return !recentlyPlayedVideos.includes(vidId);
 });
-let finalPoolTime = eligibleTime.length > 0 ? eligibleTime : videosToChooseFrom;
+let finalPoolTime = eligibleTime.length > 0 ? eligibleTime : statePool;
 
 if (finalPoolTime.length === 0) {
 alert("No videos available in database");
@@ -5368,13 +5384,14 @@ return;
 }
 
 // ✅ Exclude recently played videos (last 10)
-const eligibleVideos = videosToChooseFrom.filter(v => {
+const statePool = scrayStatePool(videosToChooseFrom);   // multi-state: one state's part of it
+const eligibleVideos = statePool.filter(v => {
 const vidId = v.oneDriveId ?? v.idFromAPI ?? null;
 return !recentlyPlayedVideos.includes(vidId);
 });
 
 // If all videos have been played recently, allow repeats
-const finalPool = eligibleVideos.length > 0 ? eligibleVideos : videosToChooseFrom;
+const finalPool = eligibleVideos.length > 0 ? eligibleVideos : statePool;
 
 if (finalPool.length === 0) {
 alert("No videos available in database");

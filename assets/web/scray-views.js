@@ -151,7 +151,8 @@
       } finally {
         excludes.note = held;
       }
-      return expandToBookmarks(videos).filter(passesNoteFilter);
+      const out = expandToBookmarks(videos).filter(passesNoteFilter);
+      return window.scrayMulti ? window.scrayMulti.entries(out, passesNoteFilter) : out;
     };
   }
 

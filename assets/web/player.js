@@ -4857,6 +4857,16 @@ async function scrayPlayRandomBookmark() {
         return;
     }
 
+    // Multi-state: one state's bookmarks, by the shares - and only those with its notes, if it has any.
+    if (window.scrayMulti?.on()) {
+        const noteOk = window.scrayBookmarkPassesNoteFilter || (() => true);
+        entries = window.scrayMulti.deal(entries, l => l.filter(e => noteOk(e.note)), e => e.video);
+        if (!entries.length) {
+            showPlayerFeedback('No bookmarks in these states', 'top-left');
+            return;
+        }
+    }
+
     // Keyed on video AND time, so two markers in one file stay distinct. Falls
     // back to the whole pool once everything has been seen, rather than
     // refusing to play anything.

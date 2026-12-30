@@ -651,6 +651,7 @@ return cur ? cur.sig : "";
 /** Called by addToHistory with the play's list context. Returns the state's id, or null. */
 function commitHistoryState(listContext) {
 if (!HISTORY_STATE_CONTEXTS.has(listContext)) return null;
+if (window.scrayMulti?.on()) return null;   // several states at once isn't one, and what narrows them isn't all of it
 const st = captureHistoryState();
 if (!st) return null;
 if (!historyStateTerms(st) && !st.kw.length && !st.q && Object.keys(st.f).every(k => HISTORY_SETUP_FILTERS.includes(k))) return null;
@@ -667,6 +668,7 @@ return id;
 /** Put a state's filters and search back, in place of what's armed now. Returns the names of any filters this app doesn't have. */
 function applyHistoryState(st) {
 if (!st || !st.inc) return [];
+window.scrayMulti?.clear();   // one state in place of several
 historyStateClasses().forEach(k => {
     const set = historyStateSet(k);
     if (!set) return;
@@ -828,6 +830,23 @@ if (s < 86400) return `${Math.floor(s / 3600)}h`;
 return `${Math.floor(s / 86400)}d`;
 }
 
+/** [pill class, text] for everything in a state, in the order its row shows them. */
+function historyStatePills(st) {
+const out = [];
+historyStateClasses().forEach(k => (st.inc[k] || []).forEach(v => out.push([k, v])));
+(st.parents || []).forEach(v => out.push(["studio", `${v} ▸`]));
+(st.kw || []).forEach(v => out.push(["notekeyword", v]));
+out.push(...historyFilterPills(st.f));
+if (historyStateTerms(st) > 1) out.push([st.intersect ? "and" : "or", st.intersect ? "ALL" : "ANY"]);
+if (st.q) out.push(["search", `🔍 ${st.q}`]);
+if (Array.isArray(st.sort)) {
+    out.push(["sort", "⇅ " + (st.sort.length
+        ? st.sort.map(s => `${HISTORY_SORT_LABELS[s.key] || s.key} ${s.dir === "asc" ? "↑" : "↓"}`).join(" · ")
+        : "none")]);
+}
+return out;
+}
+
 /**
  * One state's row. `woven`: it's heading a run of plays in Both, where the
  * plays below already say when - so no count or time on it.
@@ -847,17 +866,7 @@ const pill = (kind, text) => {
     p.textContent = text;
     go.appendChild(p);
 };
-historyStateClasses().forEach(k => (st.inc[k] || []).forEach(v => pill(k, v)));
-(st.parents || []).forEach(v => pill("studio", `${v} ▸`));
-(st.kw || []).forEach(v => pill("notekeyword", v));
-historyFilterPills(st.f).forEach(p => pill(p[0], p[1]));
-if (historyStateTerms(st) > 1) pill(st.intersect ? "and" : "or", st.intersect ? "ALL" : "ANY");
-if (st.q) pill("search", `🔍 ${st.q}`);
-if (Array.isArray(st.sort)) {
-    pill("sort", "⇅ " + (st.sort.length
-        ? st.sort.map(s => `${HISTORY_SORT_LABELS[s.key] || s.key} ${s.dir === "asc" ? "↑" : "↓"}`).join(" · ")
-        : "none"));
-}
+historyStatePills(st).forEach(p => pill(p[0], p[1]));
 if (!woven) {
     const meta = document.createElement("span");
     meta.className = "history-state-meta";
@@ -1021,22 +1030,22 @@ css.textContent = `
 #historyList .history-state.is-woven { margin: 8px 4px 2px; background: #eef1f5; border-color: #c9d0d9; }
 #historyList .history-state.is-active { border-color: #28a745; box-shadow: inset 0 0 0 1px #28a745; }
 #historyList .history-state-go { flex: 1; min-width: 0; min-height: 34px; margin: 0; padding: 4px 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 3px; background: none; border: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; }
-#historyList .history-state-pill { font-size: 0.75rem; line-height: 1.5; padding: 0 7px; border-radius: 10px; color: #fff; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-#historyList .hsp-tag { background: #007bff; }
-#historyList .hsp-studio { background: #0f8b6c; }
-#historyList .hsp-performer { background: #6c5ce7; }
-#historyList .hsp-stashtag { background: #b8860b; }
-#historyList .hsp-note { background: #6f42c1; }
-#historyList .hsp-notekeyword { background: #3d1f7a; }
-#historyList .hsp-and { background: #222; }
-#historyList .hsp-or { background: #bbb; color: #222; }
-#historyList .hsp-sort { background: #555; }
-#historyList .hsp-misc { background: #0a7d8c; }
-#historyList .hsp-score { background: #ff9800; }
-#historyList .hsp-toggle { background: #3a6ea5; }
-#historyList .hsp-filetype { background: #5d6d7e; }
-#historyList .hsp-not { background: #c0392b; }
-#historyList .hsp-search { background: #fff; color: #222; border: 1px solid #999; }
+:is(#historyList, .multi-state-list) .history-state-pill { font-size: 0.75rem; line-height: 1.5; padding: 0 7px; border-radius: 10px; color: #fff; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+:is(#historyList, .multi-state-list) .hsp-tag { background: #007bff; }
+:is(#historyList, .multi-state-list) .hsp-studio { background: #0f8b6c; }
+:is(#historyList, .multi-state-list) .hsp-performer { background: #6c5ce7; }
+:is(#historyList, .multi-state-list) .hsp-stashtag { background: #b8860b; }
+:is(#historyList, .multi-state-list) .hsp-note { background: #6f42c1; }
+:is(#historyList, .multi-state-list) .hsp-notekeyword { background: #3d1f7a; }
+:is(#historyList, .multi-state-list) .hsp-and { background: #222; }
+:is(#historyList, .multi-state-list) .hsp-or { background: #bbb; color: #222; }
+:is(#historyList, .multi-state-list) .hsp-sort { background: #555; }
+:is(#historyList, .multi-state-list) .hsp-misc { background: #0a7d8c; }
+:is(#historyList, .multi-state-list) .hsp-score { background: #ff9800; }
+:is(#historyList, .multi-state-list) .hsp-toggle { background: #3a6ea5; }
+:is(#historyList, .multi-state-list) .hsp-filetype { background: #5d6d7e; }
+:is(#historyList, .multi-state-list) .hsp-not { background: #c0392b; }
+:is(#historyList, .multi-state-list) .hsp-search { background: #fff; color: #222; border: 1px solid #999; }
 #historyList .history-state-meta { margin-left: auto; padding-left: 6px; font-size: 0.7rem; color: #888; white-space: nowrap; }
 #historyList .history-state-x { margin: 0; width: 34px; flex: 0 0 34px; padding: 0; border: 0; border-left: 1px solid #eee; background: #fafafa; color: #999; font-size: 1.05rem; cursor: pointer; }
 #historyList .history-state.is-woven .history-state-x { background: transparent; border-left-color: #d5dae1; }
@@ -1060,7 +1069,9 @@ setView: setHistoryView,
 saved: () => historySaved.slice(),              // native 15.235
 save: saveHistoryStateToServer,
 unsave: unsaveHistoryState,
-pullSaved: () => pullHistorySaved(true),
+pullSaved: () => pullHistorySaved(true).then(() => historySavedErr),
+pills: historyStatePills,                       // these two for multi-state (scray-multi-state.js)
+toggles: HISTORY_TOGGLES,
 };
 
 function updateHistoryCount() {
@@ -1728,105 +1739,60 @@ watchHistoryPillsBar();
 
 renderHistory();
 
-// Swipe to dismiss (mobile only) - WITH INTERACTIVE ITEM EXCEPTION
-if (window.innerWidth < 769) {
-let touchStartX = 0;
-let touchStartY = 0;
-let isSwiping = false;
-let isScrolling = false;
-let scrollableList = null;
-let isInteractiveItem = false; // Track if touch is on interactive element
-
-const historyPanel = document.getElementById("historyPanel");
-if (historyPanel) {
-    // STEP 1: Capture touches but check if they're on interactive items
-    historyPanel.addEventListener("touchstart", e => {
-        // Check if touch is on checkbox or button - if so, let it through
-        const interactiveEl = e.target.closest('input, button, a, .history-checkbox');
-        isInteractiveItem = !!interactiveEl;
-        
-        if (isInteractiveItem) {
-            // Don't interfere with clicks/selections
-            return;
-        }
-        
-        e.stopPropagation();
-        
-        touchStartX = e.touches[0].clientX;
-        touchStartY = e.touches[0].clientY;
-        isSwiping = false;
-        isScrolling = false;
-        
-        // Check if touch started inside scrollable list
-        scrollableList = e.target.closest('#historyList');
-    }, { passive: false, capture: true });
-    
-    // STEP 2: Handle touchmove
-    historyPanel.addEventListener("touchmove", e => {
-        // Skip if interacting with buttons/checkboxes
-        if (isInteractiveItem) {
-            return;
-        }
-        
-        e.stopPropagation();
-        
-        const touchCurrentX = e.touches[0].clientX;
-        const touchCurrentY = e.touches[0].clientY;
-        const deltaX = Math.abs(touchCurrentX - touchStartX);
-        const deltaY = Math.abs(touchCurrentY - touchStartY);
-        
-        // Determine direction on first significant movement
-        if (!isSwiping && !isScrolling && (deltaX > 5 || deltaY > 5)) {
-            if (deltaX > deltaY) {
-                isSwiping = true;
-            } else {
-                isScrolling = true;
-            }
-        }
-        
-        // ALWAYS prevent default UNLESS we're scrolling inside the list
-        if (isSwiping || !scrollableList) {
-            e.preventDefault();
-        }
-        
-    }, { passive: false, capture: true });
-    
-    // STEP 3: Handle touchend
-    historyPanel.addEventListener("touchend", e => {
-        // Skip if interacting with buttons/checkboxes
-        if (isInteractiveItem) {
-            isInteractiveItem = false;
-            return;
-        }
-        
-        e.stopPropagation();
-        
-        const touchEndX = e.changedTouches[0].clientX;
-        
-        // Swipe left to close
-        if (isSwiping && touchStartX - touchEndX > 50) {
-            e.preventDefault();
-            historyPanel.classList.remove("history-open");
-            syncHistoryPanelClearance();
-        }
-        
-        // Reset
-        isSwiping = false;
-        isScrolling = false;
-        scrollableList = null;
-        isInteractiveItem = false;
-    }, { passive: false, capture: true });
-    
-    // STEP 4: Also handle touchcancel
-    historyPanel.addEventListener("touchcancel", e => {
-        isInteractiveItem = false;
-        isSwiping = false;
-        isScrolling = false;
-        scrollableList = null;
-    }, { passive: false, capture: true });
-}
-}
+bindHistorySwipe();
 });
+
+/* ---------- swiping between the tabs (picker 15.186 / native 15.279) ----------
+   Left goes on a tab (Videos, States, Saved) and right goes back one. Past Saved, a left
+   swipe shuts the panel, as it did from anywhere before; one that starts on the tabs
+   themselves still shuts it from any of them. A swipe can start on a row's buttons: it only
+   becomes one once it's clearly sideways, and then the button isn't pressed. */
+const HISTORY_SWIPE_PX = 50;       // ⚙️ how far across counts
+const HISTORY_SWIPE_LOCK_PX = 10;  // ⚙️ travel before it's a swipe or a scroll
+function bindHistorySwipe() {
+const panel = document.getElementById("historyPanel");
+if (!panel) return;
+let g = null;   // { x, y, dir: null | "x" | "y", own, tabs, list }
+panel.addEventListener("touchstart", e => {
+    g = null;
+    if (e.touches.length !== 1 || e.target.closest("input, select, textarea")) return;
+    const t = e.touches[0];
+    g = { x: t.clientX, y: t.clientY, dir: null, tabs: !!e.target.closest(".history-tools"), list: !!e.target.closest("#historyList") };
+    // The player's own gestures listen further up. A button's touch is left to it.
+    g.own = !e.target.closest("button, a");
+    if (g.own) e.stopPropagation();
+}, { passive: true, capture: true });
+panel.addEventListener("touchmove", e => {
+    if (!g) return;
+    if (e.touches.length !== 1) { g = null; return; }
+    const dx = Math.abs(e.touches[0].clientX - g.x), dy = Math.abs(e.touches[0].clientY - g.y);
+    if (!g.dir && (dx > HISTORY_SWIPE_LOCK_PX || dy > HISTORY_SWIPE_LOCK_PX)) g.dir = dx > dy * 1.2 ? "x" : "y";
+    if (g.own || g.dir) e.stopPropagation();
+    if (e.cancelable && (g.dir === "x" || !g.list)) e.preventDefault();   // the page behind doesn't scroll
+}, { passive: false, capture: true });
+panel.addEventListener("touchend", e => {
+    const s = g;
+    g = null;
+    if (!s) return;
+    if (s.own || s.dir) e.stopPropagation();
+    if (s.dir !== "x") return;
+    if (e.cancelable) e.preventDefault();   // no tap on what's under it
+    const dx = e.changedTouches[0].clientX - s.x;
+    if (Math.abs(dx) < HISTORY_SWIPE_PX) return;
+    const step = dx < 0 ? 1 : -1, at = HISTORY_VIEWS.findIndex(o => o.id === historyView), next = HISTORY_VIEWS[at + step];
+    if (step === 1 && (s.tabs || !next)) { toggleHistory(false); return; }
+    if (!next) return;
+    setHistoryView(next.id);
+    slideHistoryList(step);
+}, { passive: false, capture: true });
+panel.addEventListener("touchcancel", () => { g = null; }, { passive: true, capture: true });
+}
+/** The tab that came in arrives from the side it was swiped from. */
+function slideHistoryList(step) {
+const list = document.getElementById("historyList");
+if (!list || !list.animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+list.animate([{ transform: `translateX(${step * 40}px)`, opacity: 0.3 }, { transform: "none", opacity: 1 }], { duration: 160, easing: "ease-out" });
+}
 
 // ✅ Re-render history on orientation change (to update path visibility)
 window.addEventListener('orientationchange', () => {

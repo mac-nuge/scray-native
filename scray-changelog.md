@@ -4,6 +4,23 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### browse 15.798 · picker 15.186 · native 15.279 — test: multi-state, last n days, swipe history tabs
+<!-- 2026-12-30T12:22Z -->
+- **Asked:** swipe between Videos, States and Saved in the history panel; Multi-state in the filter modal, playing from 2 to 5 saved states at random by shares you set (even to start with); Native's last n days in Explorer and the player, in More of there; Native's states as a tab in the player, filling the search box; and multi-state in the player, with the shares in the search box.
+- **History swipe (picker, native):** left goes on a tab, right goes back. Swiping left used to shut the panel from anywhere: now it does past Saved, or from any tab if the swipe starts on the tab buttons. It can start on a state's row, and works on a tablet too.
+- **Multi-state (picker, native):** 🎲 in the filter modal lists the saved states. Ticking two switches it on.
+  - X, Xn, Xt, Xb, the MPFS swipe, TikTok mode and the random list choose a state by the shares, then a video from it. So 60 : 40 holds whatever each state's size, and a state with nothing in it is passed over. The list shows all of them together.
+  - Switching it on clears the filters that were on; anything set after that narrows all the states. Its pill, Clear all or putting a state back switches it off. It's off when the app opens; the ticks and shares are remembered.
+  - A play from it makes no new state in History.
+- **How:** the filter pass is split out of `getFilteredVideos` as `scrayFilterPass`, which never waits. `scray-multi-state.js` (one file, both apps) runs it once per state with that state's filters standing in for the page's. If that pass is ever made to wait, the stand-ins would show on the page.
+- **Last n days:** `created:7d` in the search of both pages, with Native's choices: a list beside Explorer's filter, a row in More of (← → step through them) and in Filter ▾. It's the file's created date, as in Native. `added:7d` differs: it counts a new copy of an old file too. `2w` and `>7d` (before that) work, on the other dates as well.
+- **States tab (player, Alt+7):** the saved ones, as only those are on the server. A click writes one into the search box and takes its first sort. What the page can't ask (Offline, Uncat, pictures) is named and left out. A note keyword matches as text in the note, near to Native's but not the same.
+- **Multi-state (player):** `60{…} 40{…}` in the search box, one pair of brackets a state. Each is a pill with its share as a number to type over; clicking its words puts it back as text to edit. Ticking states in the tab writes them. X, Xn, Xt, Xb, Random and Multi play go by the shares.
+- **New in the player's search:** `(a | b)` for either of different kinds, `shape:` `stash:` `variant:` `check:` `in:basket`, several scores (`score:=7|8`), and a whole studio name also finds the spellings Dictionary maps to it.
+- **Tested:** both apps' real pages in Chrome with made-up videos: each state alone against the same state in multi-state, the shares over 600 plays of each button, Bookmarks view, touch swipes. Player and Explorer with the real api.php on a made-up library: 15 kinds of state against counts worked out separately. Not on a phone, the real library or a real server.
+- **Note:** web only, no IPA build needed.
+- **Files:** picker / native `history.js`, `scray-multi-state.js` (new), `scray-filters.js`, `scray-views.js`, `randomiser.js`, `player.js`, `style.css`, the index page, picker's `scray-reels.js`; browse `player.php`, `scray-web-player.js`, `scray-pillbox.js`, `explorer.html`; the version files and `scray-changelog.md` in each.
+
 ### picker 15.185 · native 15.278 — test: one basket for picker and native
 <!-- 2026-12-29T13:38Z -->
 - **Reported:** the basket in Picker on desktop is not the one in Native.

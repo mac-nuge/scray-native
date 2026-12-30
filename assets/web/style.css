@@ -8720,7 +8720,7 @@ display: none !important;
 .misc-filter-content .misc-filter-toggle.is-hide { background: #c0392b; }
 .misc-filter-content .misc-filter-toggle:disabled { opacity: 0.5; cursor: default; }
 .misc-filter-toggles { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.misc-filter-toggles [data-f="basket"] { grid-column: 1 / -1; }
+.misc-filter-toggles :is([data-f="basket"], [data-f="multi"]) { grid-column: 1 / -1; }
 .misc-filter-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
 .misc-filter-head { margin: 14px 0 6px; font-size: 0.9rem; }
 .misc-filter-content .misc-filter-add { width: 100%; }
@@ -8733,6 +8733,25 @@ display: none !important;
 .misc-filter-note { font-size: 0.75rem; opacity: 0.7; margin: 8px 0 0; }
 .misc-filter-status { font-size: 0.8rem; margin: 8px 0 0; }
 .misc-filter-status:empty { display: none; }
+/* Multi-state, a page of the same modal (native 15.279, scray-multi-state.js). The pills' colours are history.js's. */
+.misc-filter-content[hidden], .misc-filter-content .misc-filter-toggle[hidden] { display: none; }
+.multi-state .multi-state-back { position: absolute; top: 8px; left: 8px; width: auto; height: 40px; margin: 0; padding: 0 8px; border: none; background: none; color: #007bff; font-size: 0.9rem; cursor: pointer; }
+.multi-state h3 { margin-top: 36px; }
+.multi-state-foot { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 10px 0 0; }
+.multi-state-list { display: grid; gap: 6px; margin: 10px 0 0; }
+.multi-state-row { min-width: 0; border: 1px solid #ccc; border-radius: 6px; overflow: hidden; background: #fff; }
+.multi-state-row.is-on { border-color: #007bff; box-shadow: inset 0 0 0 1px #007bff; }
+.multi-state .multi-state-pick { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; margin: 0; padding: 6px 8px; border: none; background: none; color: #333; text-align: left; cursor: pointer; }
+.multi-state .multi-state-pick:disabled { opacity: 0.45; cursor: default; }
+.multi-state-tick { flex: 0 0 20px; height: 20px; border: 2px solid #999; border-radius: 4px; box-sizing: border-box; color: #fff; font-size: 0.85rem; line-height: 16px; text-align: center; }
+.multi-state-row.is-on .multi-state-tick { background: #007bff; border-color: #007bff; }
+.multi-state-row.is-on .multi-state-tick::before { content: "\2713"; }
+.multi-state-pills { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 3px; }
+.multi-state-share { display: none; align-items: center; gap: 6px; padding: 0 8px 8px 36px; font-size: 0.8rem; color: #555; }
+.multi-state-row.is-on .multi-state-share { display: flex; }
+.multi-state .multi-state-share button { width: 40px; height: 40px; flex: none; margin: 0; padding: 0; border: none; border-radius: 4px; background: #555; color: #fff; font-size: 1.1rem; cursor: pointer; }
+.multi-state .multi-state-share input { width: 60px; height: 40px; flex: none; box-sizing: border-box; margin: 0; padding: 0 4px; border: 1px solid #bbb; border-radius: 4px; background: #fff; color: #333; font-size: 16px; text-align: center; }
+.multi-state-share b { color: #222; font-size: 0.95rem; }
 
 /* native 15.275: FLS swaps X and the volume (mute + slider). 15.276: Xb, H<
    and > go to the right with X. Done with flex order so the buttons stay where

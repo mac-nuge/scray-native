@@ -166,6 +166,9 @@ final class ScrayBrowserTab {
     /// Opened by the page's own window.open (native 14.53), so a
     /// window.close() from it returns to `opener`.
     var openedByScript = false
+    /// When it was last used, as a count that only goes up (native 15.281);
+    /// 0 for one not shown yet. The last-tab button goes round by it.
+    var usedAt = 0
 
     init(webView: WKWebView, pending: URL? = nil) {
         self.webView = webView
@@ -258,13 +261,19 @@ final class ScrayBrowserViewController: UIViewController,
     /// ✕, last in the strip since native 14.50 - see buildChrome.
     private let closeButton = UIButton(type: .system)
     private let forwardButton = UIButton(type: .system)
-    /// Back to the tab you were on before this one (native 15.8). Tapping it
-    /// again comes back, so two taps flick between a pair of tabs.
+    /// Back to the tab you were on before this one (native 15.8), and on
+    /// through the rest with each tap until one is used (15.281) - see the
+    /// LAST TAB section.
     private let lastTabButton = UIButton(type: .system)
-    /// The tab on screen before the current one, and the one on screen now -
-    /// held by identity, not index, because closing and pinning shift indices.
-    private weak var lastTab: ScrayBrowserTab?
+    /// The tab on screen now - held by identity, not index, because closing
+    /// and pinning shift indices.
     private weak var shownTab: ScrayBrowserTab?
+    /// The order the last-tab button is going round in, fixed at its first
+    /// tap. nil when the tab on screen is one being used (native 15.281).
+    private var tabCycle: [ScrayBrowserTab]?
+    private var tabUses = 0
+    /// Sees touches without ever taking one - see gestureRecognizer(_:shouldReceive:).
+    private let tabTouchWatcher = UITapGestureRecognizer()
     /// Where each control lives (native 15.8) - see ScrayBrowserControls.swift.
     private var controlsLayout = ScrayBrowserLayout.load()
     /// The bottom bar's buttons. Refilled by applyControlsLayout.
@@ -624,13 +633,17 @@ final class ScrayBrowserViewController: UIViewController,
         backButton.addTarget(self, action: #selector(backTapped), for: .touchUpInside)
         forwardButton.setImage(UIImage(systemName: "chevron.right", withConfiguration: Self.toolbarSymbol), for: .normal)
         forwardButton.addTarget(self, action: #selector(forwardTapped), for: .touchUpInside)
-        // Two rectangles trading places: back to the last tab, and again to return.
+        // Two rectangles trading places: back to the last tab, and on through the rest.
         lastTabButton.setImage(UIImage(systemName: "rectangle.2.swap", withConfiguration: Self.toolbarSymbol)
                                 ?? UIImage(systemName: "arrow.left.arrow.right", withConfiguration: Self.toolbarSymbol),
                                for: .normal)
         lastTabButton.addTarget(self, action: #selector(lastTabTapped), for: .touchUpInside)
         lastTabButton.accessibilityLabel = "Last tab"
         lastTabButton.isEnabled = false
+        tabTouchWatcher.delegate = self
+        tabTouchWatcher.cancelsTouchesInView = false
+        tabTouchWatcher.delaysTouchesEnded = false
+        view.addGestureRecognizer(tabTouchWatcher)
         // reloadButton swaps its image to xmark while a page is loading
         // (see the isLoading observer).
         tabsButton.setTitle("1 ⧉", for: .normal)
@@ -882,7 +895,7 @@ final class ScrayBrowserViewController: UIViewController,
             title = "Back to Native"
         case .back:      enabled = currentWebView?.canGoBack ?? false
         case .forward:   enabled = currentWebView?.canGoForward ?? false
-        case .lastTab:   enabled = lastTabIndex != nil
+        case .lastTab:   enabled = tabs.count > 1
         case .reload:    title = (currentWebView?.isLoading ?? false) ? "Stop Loading" : "Reload"
         case .tabs:      title = "Tabs (\(tabs.count))"
         case .downloads:
@@ -904,17 +917,57 @@ final class ScrayBrowserViewController: UIViewController,
         presentSafely(UINavigationController(rootViewController: editor))
     }
 
-    // MARK: - Last tab (native 15.8)
+    // MARK: - Last tab (native 15.8, going round them all since 15.281)
+    //
+    // As Alt+Tab does: the first tap goes to the tab used before this one, and
+    // each tap after it one further back, through every tab and round to the
+    // start. The tabs passed on the way don't count as used. Touching anything
+    // but the button - the page, another control - settles on the tab showing:
+    // it becomes the latest, so the next tap is back to where you set off from.
+    // Tabs not shown yet since the app started come last, in list order.
 
-    /// Where the last tab is now, if it's still open.
-    private var lastTabIndex: Int? {
-        guard let t = lastTab else { return nil }
-        return tabs.firstIndex { $0 === t }
+    private func tabsByUse() -> [ScrayBrowserTab] {
+        tabs.enumerated().sorted { a, b in
+            a.element.usedAt == b.element.usedAt ? a.offset < b.offset : a.element.usedAt > b.element.usedAt
+        }.map { $0.element }
     }
 
     @objc private func lastTabTapped() {
-        guard let i = lastTabIndex else { flash("No other tab to go back to"); return }
-        selectTab(i)
+        guard tabs.count > 1, let here = currentTab else { flash("No other tab to go to"); return }
+        // As fixed at the first tap, less any closed since, and any opened since at the end.
+        let order = (tabCycle ?? tabsByUse()).filter { t in tabs.contains { $0 === t } }
+        let ring = order + tabs.filter { t in !order.contains { $0 === t } }
+        let at = ring.firstIndex { $0 === here } ?? 0
+        let next = ring[(at + 1) % ring.count]
+        guard let i = tabs.firstIndex(where: { $0 === next }) else { return }
+        tabCycle = ring
+        selectTab(i, goingRound: true)
+    }
+
+    private func markUsed(_ tab: ScrayBrowserTab) {
+        tabUses += 1
+        tab.usedAt = tabUses
+    }
+
+    /// The tab the button stopped at is the one being used now.
+    private func settleTab() {
+        guard tabCycle != nil else { return }
+        tabCycle = nil
+        if let tab = shownTab { markUsed(tab) }
+    }
+
+    /// Whether a touch is one for the last-tab button, or near enough to be a
+    /// miss at it. With the control in the ⋯ menu, opening that is on the way to it.
+    fileprivate func isForLastTab(_ touch: UITouch) -> Bool {
+        let button = controlsLayout.controls(in: .menu).contains(.lastTab) ? moreButton : lastTabButton
+        guard button.window != nil, !button.isHidden else { return false }
+        return button.bounds.insetBy(dx: -4, dy: -8).contains(touch.location(in: button))
+    }
+
+    /// A touch somewhere in the browser, seen on its way to whatever it's for.
+    fileprivate func sawTouch(_ touch: UITouch) {
+        guard tabCycle != nil, !isForLastTab(touch) else { return }
+        settleTab()
     }
 
     // MARK: - Jira report (native 15.8)
@@ -1079,16 +1132,16 @@ final class ScrayBrowserViewController: UIViewController,
         return tab
     }
 
-    private func selectTab(_ index: Int) {
+    /// goingRound: the last-tab button passing through, which doesn't count as
+    /// using the tab (native 15.281). Any other way to a tab does, and settles
+    /// on the one it leaves first.
+    private func selectTab(_ index: Int, goingRound: Bool = false) {
         guard tabs.indices.contains(index) else { return }
-        // The tab leaving the screen becomes the last tab (native 15.8) -
-        // unless it has just been closed, when the last tab stays as it was.
-        if let was = shownTab, was !== tabs[index], tabs.contains(where: { $0 === was }) {
-            lastTab = was
-        }
+        if !goingRound { settleTab() }
         currentIndex = index
         let tab = tabs[index]
         shownTab = tab
+        if !goingRound { markUsed(tab) }
 
         webContainer.subviews.forEach { $0.removeFromSuperview() }
         let wv = tab.webView
@@ -1249,7 +1302,6 @@ final class ScrayBrowserViewController: UIViewController,
         guard !tabs.isEmpty else { return }
         let idx = UserDefaults.standard.integer(forKey: Self.indexKey)
         selectTab(min(max(idx, 0), tabs.count - 1))
-        lastTab = nil       // a fresh start has no tab before this one
         refreshChrome()
     }
 
@@ -1408,7 +1460,7 @@ final class ScrayBrowserViewController: UIViewController,
         }
         backButton.isEnabled = currentWebView?.canGoBack ?? false
         forwardButton.isEnabled = currentWebView?.canGoForward ?? false
-        lastTabButton.isEnabled = lastTabIndex != nil
+        lastTabButton.isEnabled = tabs.count > 1
         refreshPickerItem()
         // Deliberately above the isFirstResponder guard below: the button's
         // visibility has nothing to do with whether the address bar is being
@@ -4604,4 +4656,18 @@ final class ScraySuggestCell: UITableViewCell {
         super.init(style: .subtitle, reuseIdentifier: reuseIdentifier)
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+}
+
+// ============================================================================
+// Touches while the last-tab button is going round the tabs (native 15.281).
+// The recogniser turns every touch down, so it can't delay or cancel one: being
+// asked is all it is there for. Pages included - a web view's touches come
+// through its superviews' recognisers like any other view's.
+// ============================================================================
+
+extension ScrayBrowserViewController: UIGestureRecognizerDelegate {
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        if touch.phase == .began { sawTouch(touch) }
+        return false
+    }
 }

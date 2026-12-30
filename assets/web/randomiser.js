@@ -4092,6 +4092,9 @@ if (!skipScroll) {
 window.scrayScrollToResults();
 }
 
+// The history panel marks what's set now.
+window.scrayHistoryFiltersChanged?.();
+
 // ✅ Refresh floating pills to show/hide search pill
 if (typeof updateFloatingTagPillsFromCommon === 'function') {
  updateFloatingTagPillsFromCommon();

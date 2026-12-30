@@ -4,6 +4,20 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### browse 15.801 · picker 15.187 · native 15.280 — test: every state can be saved
+<!-- 2026-12-30T12:47Z -->
+- **Reported:** No smearing MP4 alone can't be saved as a state. **Asked:** make every state savable.
+- **Why:** it could be, but *☁ Save what's set now* was greyed out. The button was only worked out when Saved was drawn, so opened with nothing set, then again after setting a filter, it stayed grey. Any filter could do it.
+- **Now:** the button is never switched off. It follows what's set each time the panel opens and after every filter change, and a tap saves what's set at that moment, or says there's nothing to save or it's saved already.
+- **What really couldn't be saved, and now can:**
+  - **A sort alone,** other than the one the list opens with (Created, newest first). By hand only: a play from a sort alone still makes no state.
+  - **Multi-state,** with its shares and anything narrowing it. Saving it used to keep only the narrowing. A play from it shows in States too. It's `f.multi` in the state, so api.php is unchanged. It isn't offered inside another multi-state.
+- **In the player's States tab:** a saved multi-state writes its `60{…} 40{…}`, and a sort alone sorts the whole library. Sorting by time watched or migrated isn't something that page has, and it says so.
+- **The server leaves out a state that's too long** (over 8,000 characters) without a word. The app now says it wasn't saved.
+- **Tested:** both apps' real pages in Chrome: 22 filters and sorts each saved alone, cleared and put back the same; No smearing with the panel shut and reopened; a multi-state saved, stored as the server does, and put back. The player with the real api.php on the made-up library, and the earlier tests of all three. Not on a phone or the real library.
+- **Note:** web only, no IPA build needed.
+- **Files:** picker / native `history.js`, `scray-multi-state.js`, `randomiser.js`; browse `scray-web-player.js`, `player.php`; the version files and `scray-changelog.md` in each.
+
 ### browse 15.798 · picker 15.186 · native 15.279 — test: multi-state, last n days, swipe history tabs
 <!-- 2026-12-30T12:22Z -->
 - **Asked:** swipe between Videos, States and Saved in the history panel; Multi-state in the filter modal, playing from 2 to 5 saved states at random by shares you set (even to start with); Native's last n days in Explorer and the player, in More of there; Native's states as a tab in the player, filling the search box; and multi-state in the player, with the shares in the search box.

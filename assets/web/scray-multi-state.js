@@ -17,6 +17,8 @@
 // types, Video / Images, the default excludes) is the page's, unless a state says
 // otherwise.
 //
+// It can be saved as a state itself (picker 15.187 / native 15.280): save and load, below.
+//
 // Off when the app opens, as every filter is. The ticks and shares are kept on
 // the device.
 // =========================================
@@ -56,6 +58,7 @@
       if (x && chosen.length < MAX) chosen.push({ sig: o.sig, w: weight(o.w), state: x.state });
     });
   }
+  const isMulti = st => !!(st.f && st.f.multi);      // one of these isn't played from inside another
   const weight = n => Math.min(999, Math.max(1, Math.round(Number(n)) || 1));
 
   // ---------------------------------------------------------------- a state's filters, for one pass
@@ -221,6 +224,35 @@
     repaint();
   }
 
+  // ---------------------------------------------------------------- saved as a state
+
+  /** What makes a state, but its sort, and nothing that's empty: the same one however it has been stored. */
+  function bare(st) {
+    const o = {};
+    if (Object.keys(st.inc || {}).length) o.inc = st.inc;
+    ['parents', 'kw'].forEach(k => { if ((st[k] || []).length) o[k] = st[k]; });
+    ['kwAll', 'intersect'].forEach(k => { if (st[k]) o[k] = true; });
+    if (st.q) o.q = st.q;
+    if (Object.keys(st.f || {}).length) o.f = st.f;
+    return o;
+  }
+  /** Multi-state as part of a state (history.js, f.multi), or null when it's off. In one order, so the same ones make the same state. */
+  const save = () => (on() ? chosen.map(c => ({ w: c.w, st: bare(c.state) })).sort((a, b) => (JSON.stringify(a.st) < JSON.stringify(b.st) ? -1 : 1)) : null);
+  /** Puts that back and switches it on. Whoever calls this reads the list again. */
+  function load(l) {
+    restored = true;
+    const saved = states() ? states().saved().filter(x => !isMulti(x.state)) : [];
+    chosen = l.slice(0, MAX).map(o => {
+      const st = { inc: {}, parents: [], kw: [], kwAll: false, intersect: false, q: '', f: {}, ...o.st }, is = JSON.stringify(bare(st));
+      const x = saved.find(s => JSON.stringify(bare(s.state)) === is);
+      return { sig: x ? x.state.sig : states().sig(st), w: weight(o.w), state: x ? x.state : st };
+    });
+    live = true;
+    counts = [];
+    keep();
+    repaint();
+  }
+
   // ---------------------------------------------------------------- the panel, inside the filter modal
 
   function open(overlay, back) {
@@ -244,7 +276,7 @@
     let rows = [], loading = true, failed = '';
 
     /** Every saved state, and any that's ticked but no longer saved. */
-    const all = () => { const l = states().saved().map(x => x.state); return chosen.filter(c => !l.some(s => s.sig === c.sig)).map(c => c.state).concat(l); };
+    const all = () => { const l = states().saved().map(x => x.state).filter(s => !isMulti(s)); return chosen.filter(c => !l.some(s => s.sig === c.sig)).map(c => c.state).concat(l); };
 
     function build() {
       list.innerHTML = '';
@@ -318,7 +350,7 @@
   }
 
   window.scrayMulti = {
-    on, filter, entries, deal, mix, open, addPill, clear, stop,
+    on, save, load, filter, entries, deal, mix, open, addPill, clear, stop,
     label: () => (on() ? `\u{1F3B2} Multi-state (${ratioText()})` : '\u{1F3B2} Multi-state'),
     state: () => ({ on: on(), chosen: chosen.map(c => ({ sig: c.sig, w: c.w })), counts: counts.slice() }),
   };

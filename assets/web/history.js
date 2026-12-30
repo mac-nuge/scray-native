@@ -444,6 +444,7 @@ return Array.from(set || []).map(v => String(v)).filter(Boolean).sort((a, b) => 
      types  file types picked, when they aren't what the app opens with;  umb  the Video / Images switches, the same
      score  [..];  orient, stash, bm, offline, hetz: the button's value;  uncat, var: 'only'
      days, range, ranges, fake, smear: the funnel's (Native) - range is { by, from, to }, by the kind of date, and ranges is all of them when there are several (range is then the first, for an app from before that); fake and smear are true for only those, 'hide' to hide them;  basket: true
+     multi  multi-state (picker 15.187 / native 15.280): [{ w: its share, st: a state, without its sort }]
    A state from before this has no f: tapping it leaves these filters as they are, as it always did. */
 const HISTORY_TOGGLES = [   // key, button, label sync, what each value is called
     ["stash", "stashFilterToggleBtn", "syncStashFilterToggleLabel", { matched: "Stash matched", unmatched: "Not matched" }],
@@ -503,6 +504,8 @@ if (m.ranges && m.ranges.length > 1) f.ranges = m.ranges;
 if (m.fake) f.fake = m.fake;
 if (m.smear) f.smear = m.smear;
 if (window.scrayBasketOnly) f.basket = true;
+const multi = window.scrayMulti && window.scrayMulti.save();
+if (multi) f.multi = multi;
 return f;
 }
 
@@ -546,6 +549,7 @@ else historyFilterPills({ days: f.days, range: f.range, ranges: f.ranges, fake: 
 const basket = !!f.basket && !!(window.basketVideos || []).length;
 if (typeof window.scraySetBasketOnly === "function") window.scraySetBasketOnly(basket);
 if (f.basket && !basket) missed.push("Basket only (the basket is empty)");
+if (Array.isArray(f.multi)) { if (window.scrayMulti) window.scrayMulti.load(f.multi); else missed.push("Multi-state"); }
 return missed;
 }
 
@@ -618,8 +622,11 @@ const HISTORY_SORT_LABELS = {
     migrated: "Migrated", released: "Released",
 };
 
-/** What's armed right now, or null when there's nothing to remember. */
-function captureHistoryState() {
+/** The sort the list opens with (randomiser.js). */
+const historyIsStartSort = (sort) => sort.length === 1 && sort[0].key === "created" && sort[0].dir === "desc";
+
+/** What's armed right now, or null when there's nothing to remember. sortCounts: a sort alone is something, for one you save by hand (not one a play makes). */
+function captureHistoryState(sortCounts = false) {
 const inc = {};
 historyStateClasses().forEach(k => {
     const vals = historySortedValues(historyStateSet(k));
@@ -635,23 +642,22 @@ const st = {
     q: box ? String(box.value || "").trim() : "",
     f: captureHistoryFilters(),
 };
-// Any filter or a search makes a state; a sort alone does not.
-if (!historyStateTerms(st) && !st.kw.length && !st.q && !Object.keys(st.f).length) return null;
 const sort = historyCurrentSort();
+// Any filter or a search makes a state.
+if (!historyStateTerms(st) && !st.kw.length && !st.q && !Object.keys(st.f).length && !(sortCounts && sort && !historyIsStartSort(sort))) return null;
 if (sort) st.sort = sort;
 st.sig = historyStateSig(st);
 return st;
 }
 
 function historyCurrentSig() {
-const cur = captureHistoryState();
+const cur = captureHistoryState(true);
 return cur ? cur.sig : "";
 }
 
 /** Called by addToHistory with the play's list context. Returns the state's id, or null. */
 function commitHistoryState(listContext) {
 if (!HISTORY_STATE_CONTEXTS.has(listContext)) return null;
-if (window.scrayMulti?.on()) return null;   // several states at once isn't one, and what narrows them isn't all of it
 const st = captureHistoryState();
 if (!st) return null;
 if (!historyStateTerms(st) && !st.kw.length && !st.q && Object.keys(st.f).every(k => HISTORY_SETUP_FILTERS.includes(k))) return null;
@@ -775,11 +781,23 @@ function saveHistoryStateToServer(st) {
 if (!st || !st.sig) return Promise.resolve(false);
 const keep = {};
 ["sig", "inc", "parents", "kw", "kwAll", "intersect", "q", "sort", "f"].forEach(k => { if (st[k] !== undefined) keep[k] = st[k]; });
-return applyHistorySaved([{ op: "save", state: keep }], "☁ State saved");
+return applyHistorySaved([{ op: "save", state: keep }], "☁ State saved").then(ok => {
+    if (!ok || historySavedBySig(st.sig)) return ok;
+    historyToast("⚠ Not saved: too many filters in it for the server");   // it leaves out one that's too long, without a word
+    return false;
+});
 }
 function unsaveHistoryState(sig) {
 const had = historySavedBySig(sig);
 return had ? applyHistorySaved([{ op: "remove", id: had.id }], "Removed from Saved") : Promise.resolve(false);
+}
+
+/** The button on top of Saved, for what's set now. Never switched off: the filters change with the panel shut, and a grey button then stayed grey (picker 15.187 / native 15.280). */
+function syncHistorySaveNow(b, cur) {
+const saved = !!cur && !!historySavedBySig(cur.sig);
+b.textContent = saved ? "★ What's set now is saved" : "☁ Save what's set now";
+b.classList.toggle("is-idle", !cur || saved);
+b.title = cur ? "Save the filters, search and sort set now, for every player" : "Set a filter, search or sort first";
 }
 
 /** The Saved view: ☁ Save what's set now, then each saved state, newest first. */
@@ -790,12 +808,15 @@ wrap.className = "history-states history-saved";
 const top = document.createElement("button");
 top.type = "button";
 top.className = "history-saved-now";
-const cur = captureHistoryState();
-const curSaved = cur && historySavedBySig(cur.sig);
-top.textContent = curSaved ? "★ What's set now is saved" : "☁ Save what's set now";
-top.disabled = !cur || !!curSaved;
-top.title = cur ? "Save the filters, search and sort set now, for every player" : "Set a filter or search first";
-top.addEventListener("click", (e) => { e.stopPropagation(); const st = captureHistoryState(); if (st) saveHistoryStateToServer(st); else historyToast("Nothing set to save"); });
+const cur = captureHistoryState(true);
+syncHistorySaveNow(top, cur);
+top.addEventListener("click", (e) => {   // what's set at the tap, whatever the button last said
+    e.stopPropagation();
+    const st = captureHistoryState(true);
+    if (!st) historyToast("Nothing to save: no filter, search or sort is set");
+    else if (historySavedBySig(st.sig)) historyToast("★ That's saved already");
+    else saveHistoryStateToServer(st);
+});
 wrap.appendChild(top);
 if (!historySaved.length) {
     const none = document.createElement("div");
@@ -837,6 +858,8 @@ historyStateClasses().forEach(k => (st.inc[k] || []).forEach(v => out.push([k, v
 (st.parents || []).forEach(v => out.push(["studio", `${v} ▸`]));
 (st.kw || []).forEach(v => out.push(["notekeyword", v]));
 out.push(...historyFilterPills(st.f));
+// Multi-state: each one's share, then what it is.
+((st.f && st.f.multi) || []).forEach(o => out.push(["misc", `🎲 ${o.w}`], ...historyStatePills({ ...o.st, inc: o.st.inc || {} })));
 if (historyStateTerms(st) > 1) out.push([st.intersect ? "and" : "or", st.intersect ? "ALL" : "ANY"]);
 if (st.q) out.push(["search", `🔍 ${st.q}`]);
 if (Array.isArray(st.sort)) {
@@ -937,7 +960,11 @@ const curSig = historyCurrentSig();
 document.querySelectorAll("#historyList .history-state").forEach(r => {
     r.classList.toggle("is-active", !!curSig && r.dataset.sig === curSig);
 });
+const now = document.querySelector("#historyList .history-saved-now");
+if (now) syncHistorySaveNow(now, captureHistoryState(true));
 }
+/** After each filter pass (randomiser.js): the panel can be open while the pills change what's set. */
+window.scrayHistoryFiltersChanged = () => { if (historyPanelIsOpen()) refreshHistoryStateMarks(); };
 
 /* ---------- the toggle (where S.ALL and ... were) ---------- */
 function setHistoryView(v) {
@@ -1053,7 +1080,7 @@ css.textContent = `
 #historyList .history-state-star.is-saved { color: #e0a800; }
 #historyList .history-state-x.is-armed { width: auto; flex: 0 0 auto; padding: 0 8px; background: #dc3545; color: #fff; font-size: 0.75rem; }
 #historyList .history-saved-now { display: block; width: 100%; margin: 0 0 6px; padding: 8px; border: 1px dashed #888; border-radius: 6px; background: #f4f6f8; color: #222; font-size: 0.8rem; cursor: pointer; }
-#historyList .history-saved-now:disabled { opacity: 0.55; cursor: default; }
+#historyList .history-saved-now.is-idle { opacity: 0.55; }
 `;
 document.head.appendChild(css);
 }
@@ -1072,6 +1099,7 @@ unsave: unsaveHistoryState,
 pullSaved: () => pullHistorySaved(true).then(() => historySavedErr),
 pills: historyStatePills,                       // these two for multi-state (scray-multi-state.js)
 toggles: HISTORY_TOGGLES,
+sig: historyStateSig,
 };
 
 function updateHistoryCount() {

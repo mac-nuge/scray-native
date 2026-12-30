@@ -4,6 +4,18 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### native 15.281 — test: last tab button goes round all the tabs
+<!-- 2026-12-30T22:37Z -->
+- **Asked:** the last tab button in the browser should go through all the tabs, but once a tab is used, even just by touching the page, the next tap goes to the last tab again. Like Alt+Tab.
+- **Now:** the first tap goes to the tab used before this one, as before. More taps, with nothing else touched, go one further back each time, through every tab and round to where you started.
+- **Touching anything else** (the page, another button, the address) settles on the tab showing. The next tap is then back to the tab you set off from. The ones passed on the way don't count as used.
+- **With two tabs,** or a touch after each tap, it flicks between a pair as it did.
+- **After a restart** the app doesn't know the order, so the others come in list order. The button now works then too: it was grey until a second tab had been shown.
+- **In the ⋯ menu:** if Last Tab has been moved there, opening the menu doesn't count as a touch, so it goes round from there as well.
+- **How:** each tab carries when it was last used, and the order is fixed at the first tap. The touch is seen by a gesture recogniser that turns every touch down, so pages get theirs as before.
+- **Note:** Swift change, needs an IPA build. Not compiled or run on a device yet: the code parses, and the order was checked in a simulation of the same steps. Picker unchanged.
+- **Files:** `modules/scray-native/ios/ScrayBrowser.swift`, `assets/web/VERSION`, `scray-changelog.md`.
+
 ### browse 15.801 · picker 15.187 · native 15.280 — test: every state can be saved
 <!-- 2026-12-30T12:47Z -->
 - **Reported:** No smearing MP4 alone can't be saved as a state. **Asked:** make every state savable.

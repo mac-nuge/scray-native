@@ -4,7 +4,7 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
-### native 15.282 — test: TikTok swipe is instant, no restart
+### native 15.282 — stable: TikTok swipe is instant, no restart
 <!-- 2026-12-31T18:34Z -->
 - **Reported:** in TikTok mode (MPFS swipes) the next video plays at once but with no info, then stutters and restarts as the info appears. Going fast, it stops or gets stuck with the overlay. **Asked:** the next video there instantly with its info, no restart, and the usual loading screen when it isn't ready yet.
 - **Why it restarted:** every swiped video was loaded twice. The preloaded one was only a stand-in on top. Behind it the player held for 1 second (the preview delay meant for the buttons), loaded the same video again, jumped it to match and swapped over. The title and controls were under the stand-in until then.
@@ -17,7 +17,7 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
   - A finger that came down as the last picture was being taken away lost its swipe, or left the picture part-way.
 - **Preloading:** still the next 3. Each is done once 3 seconds are buffered, not after a fixed 0.9s, so the queue refills sooner.
 - **Worth knowing:** a Hetzner file over 100 MB reached by a swipe that was preloaded plays the plain way, not through the two-way buffer. Each video swiped to goes in History straight away, as it is really playing.
-- **Tested:** the real page in Chrome at phone size with touch, on made-up clips and a slowed connection. Before: info 2.3s late and a reload; 7 quick swipes moved one video on, after 5s of black. After: info with the slide, one load per video, no black frame, and 30 swipes in a row all in order. Also random order, sound on, a broken file, controls tapped away, swiping down mid-slide and mid-load, and a double tap. **Not on a phone:** how iOS takes the `<video>` being moved mid-play is the thing to check.
+- **Tested:** the real page in Chrome at phone size with touch, on made-up clips and a slowed connection. Before: info 2.3s late and a reload; 7 quick swipes moved one video on, after 5s of black. After: info with the slide, one load per video, no black frame, and 29 of 30 very fast swipes landed, in order. Also random order, sound on, a broken file, controls tapped away, swiping down mid-slide and mid-load, and a double tap. **Confirmed on the phone** by Mac.
 - **Note:** web only, no IPA build needed. Picker unchanged.
 - **Files:** `assets/web/player.js`, `style.css`, `VERSION`, `scray-changelog.md`.
 

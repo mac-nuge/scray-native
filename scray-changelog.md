@@ -4,6 +4,19 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### native 15.283 — test: ask before VLC, X in VLC
+<!-- 2026-12-31T18:55Z -->
+- **Asked:** (1) instead of VLC launching by itself, ask first, with the name of the file; (2) an X beside > in VLC that plays another random video of any format, as the normal X does. An mp4 resumes in the last mode (MPB, MPFS or FLS); another file for VLC asks again.
+- **The prompt:** *Open in VLC?* with the file's name (and its scene, if matched), **Not now** and **Open in VLC**. It shows however the video was started: a row, X, >, a swipe, history, basket, and > or X inside VLC.
+  - It comes before anything changes. **Not now** leaves what was playing playing, and nothing goes in History.
+  - > and MPFS swipes in order then step past the file turned down, or they would offer it for ever. It is offered again once another video has played.
+  - An mp4 the player can't play, or that breaks part-way, asks too, and says so. Not now stays in the player, so X, > or a swipe carries on.
+  - The **VLC button** on the player doesn't ask: it is already asking for VLC.
+- **X in VLC:** between the title and ⏭. It closes VLC and does exactly what the player's X does: random from the list as filtered, or the weighted pick (Xn) in FLS. The web player waits behind VLC in the mode it was in, so an mp4 plays there. If iOS has dropped that mode, it goes back into it. Not now after X or > in VLC ends as closing VLC does.
+- **Tested:** the web side in Chrome at phone size with a stand-in for VLC: MPB, MPFS and FLS each through not now, open, X to another wmv, and X to an mp4; > and swipes past turned-down files; a broken mp4; the VLC button; nothing playing. The swipe tests of 15.282 again. The Swift is checked for syntax only: **the next IPA build is its compile check**, and the X is untried on a phone.
+- **Note:** the prompt is web, so a reload brings it. **The X in VLC is Swift and needs an IPA build.** Until then VLC just has no X. Picker unchanged: it has no VLC.
+- **Files:** `assets/web/player.js`, `style.css`, `VERSION`, `modules/scray-native/ios/ScrayVLCPlayer.swift`, `ScrayNativeView.swift` (a comment), `scray-changelog.md`.
+
 ### native 15.282 — stable: TikTok swipe is instant, no restart
 <!-- 2026-12-31T18:34Z -->
 - **Reported:** in TikTok mode (MPFS swipes) the next video plays at once but with no info, then stutters and restarts as the info appears. Going fast, it stops or gets stuck with the overlay. **Asked:** the next video there instantly with its info, no restart, and the usual loading screen when it isn't ready yet.

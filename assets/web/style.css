@@ -8768,3 +8768,16 @@ body.manual-rotate-landscape .plyr__controls > .plyr-random-video ~ .plyr-random
 body.manual-rotate-landscape .plyr__controls > .plyr-random-video ~ .plyr-history-sequence,
 body.manual-rotate-landscape .plyr__controls > .plyr-random-video ~ .plyr-play-next { order: 3; }
 body.manual-rotate-landscape .plyr__controls > .plyr-random-video ~ [data-plyr="mute"] ~ :not(.plyr__volume) { order: 4; }
+
+/* "Open in VLC?" (native 15.283, scrayAskVlc in player.js). Over MPFS and FLS too; turned with the picture in FLS. */
+.scray-vlc-ask .basket-json-modal-content { max-width: 340px; padding: 18px; background: #1d1f22; color: #eee; text-align: center; }
+.scray-vlc-ask p { margin: 0 0 10px; font-size: 0.85rem; line-height: 1.35; }
+.scray-vlc-ask .scray-vlc-ask-title { margin: 0 0 10px; font-size: 1.05rem; color: #fff; }
+.scray-vlc-ask .scray-vlc-ask-why { color: #aaa; }
+.scray-vlc-ask .scray-vlc-ask-scene { font-weight: bold; }
+.scray-vlc-ask .scray-vlc-ask-name { color: #ffb74d; word-break: break-word; }
+.scray-vlc-ask-row { display: flex; gap: 10px; margin-top: 16px; }
+.scray-vlc-ask-row button { flex: 1; min-height: 46px; margin: 0; padding: 0 10px; border: none; border-radius: 8px; background: #44484d; color: #fff; font-size: 0.95rem; font-weight: bold; cursor: pointer; }
+.scray-vlc-ask-row .scray-vlc-ask-open { background: #ef7c00; }
+body.manual-rotate-landscape .scray-vlc-ask { opacity: 1; }
+body.manual-rotate-landscape .scray-vlc-ask .basket-json-modal-content { width: min(90vh, 380px); max-width: min(90vh, 380px); }

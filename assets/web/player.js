@@ -2341,6 +2341,19 @@ function scrayPlayingIndexIn(list) {
 }
 
 /**
+ * The index one on from (step 1) or back from (step -1) `from`, wrapping, past
+ * any file just turned down at the VLC prompt (native 15.283). Turning one
+ * down leaves the video that was playing playing, so without this > would
+ * offer the same file for ever.
+ */
+function scrayStepPastDeclined(list, from, step) {
+   const one = i => (i + step >= list.length ? 0 : i + step < 0 ? list.length - 1 : i + step);
+   let i = one(from);
+   for (let n = 1; n < list.length && scrayVlcDeclined.has(scrayMpfsNavId(list[i])); n++) i = one(i);
+   return i;
+}
+
+/**
  * > and < in basket mode (scrayBasketModeList). False when the mode is off.
  * From a file outside the list (filtered out, or not in the basket at all) it
  * takes the next one after that file's place in the basket, else an end.
@@ -2355,7 +2368,7 @@ function scrayStepBasketMode(step) {
    let next;
    const at = id == null ? -1 : list.findIndex(v => idOf(v) === id);
    if (at >= 0) {
-       next = list[(at + step + list.length) % list.length];
+       next = list[scrayStepPastDeclined(list, at, step)];
    } else {
        const here = id == null ? -1 : place(id);
        const ahead = step > 0 ? list : list.slice().reverse();
@@ -2415,13 +2428,8 @@ function playNextInCurrentList() {
    // Calculate next index - from where the playing file is now (native 15.17).
    const walkFrom = (currentListContext === 'main' || currentListContext === 'bookmarks')
        ? scrayPlayingIndexIn(currentList) : currentVideoIndex;
-   let nextIndex = walkFrom + 1;
-   
-   // Wrap around to start if at end
-   if (nextIndex >= currentList.length) {
-       nextIndex = 0;
-       console.log(`Reached end of ${currentListContext} list - wrapping to start`);
-   }
+   // Wraps to the start at the end.
+   const nextIndex = scrayStepPastDeclined(currentList, walkFrom, 1);
    
    // Play next video
    const nextVideo = currentList[nextIndex];
@@ -2488,13 +2496,8 @@ function playPreviousInCurrentList() {
    // Calculate previous index - from where the playing file is now (native 15.17).
    const walkFrom = (currentListContext === 'main' || currentListContext === 'bookmarks')
        ? scrayPlayingIndexIn(currentList) : currentVideoIndex;
-   let prevIndex = walkFrom - 1;
-   
-   // Wrap around to end if at start
-   if (prevIndex < 0) {
-       prevIndex = currentList.length - 1;
-       console.log(`At start of ${currentListContext} list - wrapping to end`);
-   }
+   // Wraps to the end at the start.
+   const prevIndex = scrayStepPastDeclined(currentList, walkFrom, -1);
    
    // Play previous video
    const prevVideo = currentList[prevIndex];
@@ -3318,7 +3321,7 @@ function setupMpfsSwipeExit() {
         if (target?.closest?.('#permanentProgressBar')) return;
         if (target?.closest?.('.plyr-frame-step-group')) return;
         // ...or a panel opened over MPFS - scrolling its list is a downward drag.
-        if (target?.closest?.('#historyPanel, #basketPanel, #scrayFsPanelBackdrop')) return;
+        if (target?.closest?.('#historyPanel, #basketPanel, #scrayFsPanelBackdrop, .scray-vlc-ask')) return;
 
         startX = touch.clientX;
         startY = lastY = touch.clientY;
@@ -3462,7 +3465,13 @@ function scrayMpfsNavPlay(entry, slot = null) {
     Promise.resolve(window.inlineVideoPlayer?.play(entry.video, entry.ctx, entry.idx, null, opts))
         .catch(err => console.warn('[mpfs-nav] play failed:', err))
         // Playing, opened elsewhere (a picture, VLC) or failed: either way nothing is being waited for now.
-        .then(() => scrayMpfsWaitEnd(tok));
+        .then(() => {
+            scrayMpfsWaitEnd(tok);
+            // Turned down at the VLC prompt (15.283): the video swiped away from is back, so carry on with it.
+            if (tok === mpfsWaitTok && scrayVlcDeclined.has(scrayMpfsNavId(entry.video)) && scrayIsMpfsNow()) {
+                try { window.plyrPlayer.play()?.catch?.(() => {}); } catch (e) { /* stays paused */ }
+            }
+        });
 }
 
 // ---- where a swipe goes (native 15.215) --------------------------------
@@ -3501,7 +3510,8 @@ function scrayMpfsListTarget(step) {
         return list[i0] ? { video: list[i0], ctx: 'main', idx: i0, kind: 'list' } : null;
     }
     const walkFrom = (window.scrayBasketOnly || ctx === 'main' || ctx === 'bookmarks') ? scrayPlayingIndexIn(list) : currentVideoIndex;
-    const i = (((walkFrom + step) % list.length) + list.length) % list.length;
+    let i = walkFrom;
+    for (let n = 0; n < Math.abs(step); n++) i = scrayStepPastDeclined(list, i, Math.sign(step));
     // Basket mode: played out of the basket, so it carries that context and index.
     if (window.scrayBasketOnly && list[i]) return { video: list[i], ctx: 'basket', idx: basketVideos.indexOf(list[i]), kind: 'list' };
     return list[i] ? { video: list[i], ctx, idx: i, kind: 'list' } : null;
@@ -4747,6 +4757,21 @@ function attachScrollLockButton() {
 // These simply trigger the same corner buttons' click handlers, so the
 // underlying logic lives in one place (randomiser.js / history.js).
 // =========================================
+/** The player's X. Also what X in the VLC player does once that has closed (native 15.283). */
+function scrayPlayerRandom() {
+    // In forced (FLS) or genuine device landscape fullscreen, behave
+    // like the weighted-random (Xn) button instead of the plain one.
+    const isForcedLandscape = document.body.classList.contains('manual-rotate-landscape') ||
+        document.body.classList.contains('landscape-fullscreen');
+    const targetBtnId = isForcedLandscape ? 'playRandomWeightedBtn' : 'playRandomFilteredBtn';
+    // Weighted-random sets its own label inside randomiser.js; the
+    // plain random button doesn't, so set it here.
+    if (!isForcedLandscape) {
+        window.lastPlayLabel = 'Random';
+    }
+    document.getElementById(targetBtnId)?.click();
+}
+
 function attachRandomVideoButton() {
     const controls = document.querySelector('.plyr__controls');
     if (!controls) return;
@@ -4763,17 +4788,7 @@ function attachRandomVideoButton() {
     btn.textContent = 'X';
     btn.title = 'Play random filtered video';
     btn.onclick = (e) => {
-        // In forced (FLS) or genuine device landscape fullscreen, behave
-        // like the weighted-random (Xn) button instead of the plain one.
-        const isForcedLandscape = document.body.classList.contains('manual-rotate-landscape') ||
-            document.body.classList.contains('landscape-fullscreen');
-        const targetBtnId = isForcedLandscape ? 'playRandomWeightedBtn' : 'playRandomFilteredBtn';
-        // Weighted-random sets its own label inside randomiser.js; the
-        // plain random button doesn't, so set it here.
-        if (!isForcedLandscape) {
-            window.lastPlayLabel = 'Random';
-        }
-        document.getElementById(targetBtnId)?.click();
+        scrayPlayerRandom();
         e.currentTarget.blur();
     };
 
@@ -12077,6 +12092,28 @@ if (video && window.scrayImageViewer && typeof window.scrayIsImageFile === 'func
     window.scrayPlayRequestToken = (window.scrayPlayRequestToken || 0) + 1;
     return scrayPlayImage(video, listContext, index, opts);
 }
+// 🟠 A file only VLC can play asks first (native 15.283), before anything here changes: turned down, whatever
+// was playing plays on, and nothing goes in History. fromVlc: this play came from X or > in the VLC player.
+const fromVlc = scrayTakeVlcHandOn();
+if (scrayOnlyVlcPlays(video) && scrayVlcHere()) {
+    // A video still waiting out its preview delay gives way, as for a picture.
+    window.scrayPlayRequestToken = (window.scrayPlayRequestToken || 0) + 1;
+    const answer = await scrayAskVlc(video);
+    if (answer === 'gone') return;               // another play took over while it was up
+    if (answer === 'no') {
+        window.lastPlayLabel = null;
+        window.endVideoLoadHold?.();
+        const lo = document.getElementById('plyr-loading-overlay');
+        if (lo) lo.style.display = 'none';
+        if (fromVlc) fromVlc.close();            // as if VLC had simply been closed
+        else scrayVlcDeclined.add(scrayMpfsNavId(video));
+        return;
+    }
+} else {
+    scrayCloseVlcAsk();
+}
+if (fromVlc) scrayRestoreVlcSurface(fromVlc.surface);
+scrayVlcDeclined.clear();
 // MPB: note where the played row is before any play-path scrolling (13.177).
 scrayKeepPlayedRowAbovePlayer(video);
 // ⚙️ Where to start this video, in seconds. Stashed here and applied once on
@@ -13422,11 +13459,98 @@ window.showVideoError = showVideoError;
 // the player closes, on the same thresholds as WATCH TRACKING: 10s watched
 // counts a view, and the seconds go to time_viewed.
 //
+// native 15.283: it asks before opening (scrayAskVlc), except from the VLC
+// button, which is asking for it. X in the VLC player closes it and does what
+// the player's own X does; >, the next in the list. Either may land on another
+// file for VLC, which asks again. The web player underneath is left as it was
+// (MPB, MPFS or FLS), so an mp4 plays on in that.
+//
 // Returns straight away; the VLC player runs on its own. onUnavailable runs
 // if this IPA has no VLC (an older build with newer web files).
 // native 15.245: opts is for the VLC button - { viewCounted: the web player
 // already counted this sitting's view, onClose(res): what to do on close
 // instead of stopping the web player }. onViewCounted(): VLC counted one.
+const scrayVlcHere = () => !!window.ScrayBridge && typeof window.ScrayBridge.vlcPlay === 'function';
+/** A type <video> never plays (the list playVideoInline refuses). */
+const scrayOnlyVlcPlays = v => MPFS_PRE_NO_PLAY.has(String((v && v.filename) || '').split('.').pop().toLowerCase());
+// Files turned down at the prompt since the last video that did play: > and swipes step past them.
+const scrayVlcDeclined = new Set();
+
+let scrayVlcAskOpen = null;                      // settles the prompt on screen
+const scrayCloseVlcAsk = () => { if (scrayVlcAskOpen) scrayVlcAskOpen('gone'); };
+
+/**
+ * "Open in VLC?" with the file's name. Resolves 'open', 'no', or 'gone' when
+ * another play took over. why: a line above the name, for a file that should have played.
+ */
+function scrayAskVlc(video, why = '') {
+    scrayCloseVlcAsk();
+    return new Promise(resolve => {
+        const modal = document.createElement('div');
+        modal.className = 'basket-json-modal scray-vlc-ask';
+        const box = document.createElement('div');
+        box.className = 'basket-json-modal-content';
+        const add = (tag, cls, text) => { const n = document.createElement(tag); n.className = cls; n.textContent = text; box.appendChild(n); return n; };
+        add('h3', 'scray-vlc-ask-title', 'Open in VLC?');
+        if (why) add('p', 'scray-vlc-ask-why', why);
+        const scene = (window.scrayStashNames && window.scrayStashNames.parts(video)) ? scrayPlayerStashName(video) : '';
+        if (scene && scene !== video.filename) add('p', 'scray-vlc-ask-scene', scene);
+        add('p', 'scray-vlc-ask-name', video.filename || video.name || 'this video');
+        const row = document.createElement('div');
+        row.className = 'scray-vlc-ask-row';
+        const btn = (cls, text, answer) => {
+            const b = document.createElement('button');
+            b.type = 'button'; b.className = cls; b.textContent = text;
+            b.addEventListener('click', e => { e.stopPropagation(); settle(answer); });
+            row.appendChild(b);
+            return b;
+        };
+        const settle = answer => {
+            if (scrayVlcAskOpen !== settle) return;
+            scrayVlcAskOpen = null;
+            document.removeEventListener('keydown', onKey, true);
+            modal.remove();
+            resolve(answer);
+        };
+        const onKey = e => {
+            if (e.key !== 'Escape' && e.key !== 'Enter') return;
+            e.preventDefault(); e.stopPropagation();
+            settle(e.key === 'Enter' ? 'open' : 'no');
+        };
+        btn('scray-vlc-ask-no', 'Not now', 'no');
+        btn('scray-vlc-ask-open', 'Open in VLC', 'open');
+        box.appendChild(row);
+        modal.appendChild(box);
+        modal.addEventListener('click', e => { if (e.target === modal) settle('no'); });
+        document.addEventListener('keydown', onKey, true);
+        scrayVlcAskOpen = settle;
+        document.body.appendChild(modal);
+    });
+}
+
+// ---- X and > in the VLC player: the play they start knows it came from there
+let scrayVlcHandOn = null;                       // { close, surface, at }
+function scrayTakeVlcHandOn() {
+    const h = scrayVlcHandOn;
+    scrayVlcHandOn = null;
+    return h && Date.now() - h.at < 10000 ? h : null;
+}
+const scrayPlayerSurface = () => (!window.plyrPlayer?.fullscreen?.active ? 'MPB' : manualRotationActive ? 'FLS' : 'MPFS');
+
+/** Back from VLC to a video for the web player: in the mode it was in when VLC opened. It normally still is. */
+function scrayRestoreVlcSurface(surface) {
+    if (surface === 'MPB' || scrayPlayerSurface() === surface) return;
+    const until = Date.now() + 20000;
+    const onPlaying = e => {
+        const p = window.plyrPlayer;
+        if (Date.now() < until && (!p || e.target !== p.media)) return;
+        document.removeEventListener('playing', onPlaying, true);
+        if (Date.now() >= until || scrayPlayerSurface() === surface) return;
+        if (surface === 'FLS') toggleManualRotation(); else p.fullscreen.enter();
+    };
+    document.addEventListener('playing', onPlaying, true);
+}
+
 window.scrayPlayInVlc = function (video, startAt, previewOnly, onUnavailable, opts = {}) {
     const unavailable = (why) => {
         console.warn('[vlc] not available:', why);
@@ -13450,13 +13574,15 @@ window.scrayPlayInVlc = function (video, startAt, previewOnly, onUnavailable, op
     window.endVideoLoadHold?.();
     const lo = document.getElementById('plyr-loading-overlay');
     if (lo) lo.style.display = 'none';
+    if (window.fullscreenReloadActive) window.endFullscreenReload?.();   // nothing is loading behind VLC (15.283)
     console.log(`[vlc] playing ${video.filename}`);
     const playGen = window.scrayPlayGen;
+    const surface = scrayPlayerSurface();
 
     window.ScrayBridge.vlcPlay(job).then((res) => {
         res = res || {};
         const watched = Math.floor(Number(res.watched) || 0);
-        console.log(`[vlc] closed ${video.filename} - ${watched}s watched${res.next ? ', next' : ''}`
+        console.log(`[vlc] closed ${video.filename} - ${watched}s watched${res.random ? ', X' : res.next ? ', next' : ''}`
             + (res.audioReleased === undefined ? '' : `, audio ${res.audioReleased ? 'released' : 'NOT released'} after ${res.releaseMs} ms`));
         const trackOn = typeof window.queueExcelUpdate === 'function'
             && (typeof window.isAutoTrackEnabled !== 'function' || window.isAutoTrackEnabled());
@@ -13471,12 +13597,15 @@ window.scrayPlayInVlc = function (video, startAt, previewOnly, onUnavailable, op
         }
         // Another video was started while VLC was closing (native 15.274): leave it be.
         if (window.scrayPlayGen !== playGen) return;
-        if (res.next && typeof window.playNextInCurrentList === 'function') {
-            window.playNextInCurrentList();
-        } else if (typeof opts.onClose === 'function') {
-            opts.onClose(res);
-        } else if (window.inlineVideoPlayer && typeof window.inlineVideoPlayer.stop === 'function') {
-            window.inlineVideoPlayer.stop();
+        const close = () => {
+            if (typeof opts.onClose === 'function') opts.onClose(res);
+            else window.inlineVideoPlayer?.stop?.();
+        };
+        if (res.random || res.next) {
+            scrayVlcHandOn = { close, surface, at: Date.now() };
+            if (res.random) scrayPlayerRandom(); else window.playNextInCurrentList();
+        } else {
+            close();
         }
     }).catch((err) => unavailable(err && err.message || err));
 };
@@ -13511,7 +13640,9 @@ window.scrayOpenCurrentInVlc = async function () {
 };
 
 // VLC as the fallback (native 15.247): an MP4 / M4V / MOV / WebM the web player
-// can't play opens in VLC by itself. Once per play. True if VLC has it.
+// can't play goes to VLC - it asks first (15.283). Once per play. True if VLC,
+// or its prompt, has it. Turned down, the player stays where it is, so X, >
+// or a swipe carries on from there.
 let scrayVlcFallbackGen = null;
 window.scrayVlcFallback = function (video, at) {
     if (!video || window.currentPlayingVideo !== video) return false;
@@ -13523,20 +13654,28 @@ window.scrayVlcFallback = function (video, at) {
     const startAt = at || Number(window.plyrPlayer?.currentTime) || window.scrayPendingStartAt || 0;
     const session = (scrayWatchSession && scrayWatchSession.video?.filename === video.filename)
         ? scrayWatchSession : null;
-    console.warn(`[player] ${video.filename} won't play here - opening VLC`);
+    console.warn(`[player] ${video.filename} won't play here - asking about VLC`);
     window.scrayTwoWay?.unwatch();          // no more retries behind VLC
     window.endFullscreenReload?.();
     const failed = () => {
         if (isLocal && code !== 3) showFileNotFoundError(video);
         else showVideoError('This video could not be played, here or in VLC', video);
     };
-    window.scrayPlayInVlc(video, startAt, !!session?.noCount, failed, {
-        viewCounted: !!session?.viewCounted,
-        onClose: (res) => {
-            window.inlineVideoPlayer?.stop?.();
-            // VLC never got a length: a phone file that has most likely gone.
-            if (isLocal && code !== 3 && !(Number(res.duration) > 0)) showFileNotFoundError(video);
-        }
+    window.endVideoLoadHold?.();
+    const gen = window.scrayPlayGen;
+    scrayAskVlc(video, at ? 'The player stopped part-way through this one.' : 'The player can\'t play this one.').then(answer => {
+        if (window.scrayPlayGen !== gen || window.currentPlayingVideo !== video) return;
+        const lo = document.getElementById('plyr-loading-overlay');
+        if (lo) lo.style.display = 'none';
+        if (answer !== 'open') { try { window.plyrPlayer?.pause(); } catch {} return; }
+        window.scrayPlayInVlc(video, startAt, !!session?.noCount, failed, {
+            viewCounted: !!session?.viewCounted,
+            onClose: (res) => {
+                window.inlineVideoPlayer?.stop?.();
+                // VLC never got a length: a phone file that has most likely gone.
+                if (isLocal && code !== 3 && !(Number(res.duration) > 0)) showFileNotFoundError(video);
+            }
+        });
     });
     return true;
 };

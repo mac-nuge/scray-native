@@ -3249,38 +3249,31 @@ function setupMpfsSwipeExit() {
     portraitSwipeExitInitialized = true;
 
     // native 15.214: the picture follows the finger up or down, as TikTok
-    // mode's did. Past the line (or a flick) it carries on off the screen and
-    // the next / previous video slides in from the other side once it is
-    // playing (scrayMpfsSlideInIfPending, from endFullscreenReload). Short of
-    // it, it springs back. The picture is .plyr__video-wrapper, moved with a
-    // transform; the video inside is position:fixed, so the transformed
-    // wrapper carries it along. Controls, the bar and the clock stay put.
+    // mode's did. Past the line (or a flick) it carries on off the screen with
+    // the next video right behind it, and at the end of the slide that very
+    // <video> becomes the player's (native 15.282, see A SWIPE'S SWAP). Short
+    // of the line it springs back. The picture is .plyr__video-wrapper, moved
+    // with a transform. Controls, the title, the bar and the clock stay put.
     let startX = 0, startY = 0, lastY = 0, lastT = 0, vY = 0;
     let tracking = false, decided = false, dragging = false;
     let targets = null;                              // where up / down would go, fixed when the drag starts (15.215)
 
     const isMpfs = scrayIsMpfsNow;
 
-    // 15.219: what is on screen as the picture - the preview still standing in after a swipe, or the player.
-    const picMove = (y, animate) => {
-        if (mpfsLiveSlot) {
-            const pv = mpfsLiveSlot.el;
-            pv.style.transition = animate ? `transform ${MPFS_SLIDE_MS}ms cubic-bezier(.22,.8,.25,1)` : 'none';
-            pv.style.transform = `translate3d(0, ${y}, 0)`;
-        } else {
-            scrayMpfsSlideTo(scrayMpfsWrap(), y, animate);
-        }
+    // While a video is being waited for there is no picture to move: the last one is parked off the top.
+    const picMove = (y, animate) => { if (!mpfsWaiting) scrayMpfsSlideTo(scrayMpfsWrap(), y, animate); };
+    const springBack = () => {
+        picMove('0px', true);
+        scrayMpfsPreRetreat();
+        setTimeout(() => { if (!dragging && !mpfsSwap && !mpfsWaiting) scrayMpfsSlideClear(); }, MPFS_SLIDE_MS + 30);
     };
 
     const endDrag = (dy, commit) => {
         dragging = false;
-        const el = scrayMpfsWrap();
         // native 15.220: swipe down closes the video (leaves MPFS) again, as before 15.213. Only up moves on.
         if (dy > 0) {
             if (commit && (window.plyrPlayer?.fullscreen?.active || window.fullscreenReloadActive)) {
-                scrayMpfsAbortHandover();
-                if (mpfsLiveSlot) scrayMpfsParkLive(mpfsLiveSlot, 0);
-                mpfsSlideIn = null;
+                scrayMpfsWaitEnd();
                 scrayMpfsSlideClear();
                 scrayMpfsPreDrop();
                 // 15.223: leaving is final - a reload still under way doesn't take it back into MPFS.
@@ -3292,55 +3285,10 @@ function setupMpfsSwipeExit() {
                 showPlayerFeedback('⛶ Exit Fullscreen', 'top-left');
                 return;
             }
-            picMove('0px', true);
-            scrayMpfsPreRetreat();
-            setTimeout(() => { if (!dragging && !mpfsSlideIn && !mpfsHandover && !mpfsLiveSlot) scrayMpfsSlideClear(); }, MPFS_SLIDE_MS + 30);
+            springBack();
             return;
         }
-        const dir = 1;                               // up = next (down closed the video above)
-        const target = targets ? targets[String(dir)] : null;
-        const pre = scrayMpfsPreSlotFor(dir, target);
-        // 15.215: a preloaded preview slides into place with it and plays until the player has loaded.
-        const went = commit && scrayMpfsNav(dir, MPFS_SLIDE_MS,
-            { target, startAt: pre ? () => pre.el.currentTime : null });
-        const navAt = Date.now() + MPFS_SLIDE_MS - 20;   // the new video's load starts after this
-        if (went && mpfsLiveSlot) {
-            // 15.219: swiped again before the last preview handed over - it slides off, its handover is
-            // called off, and the player (still loading that one, behind it) is parked off screen too.
-            scrayMpfsAbortHandover();
-            scrayMpfsParkLive(mpfsLiveSlot, dir);
-            scrayMpfsSlideTo(el, dir > 0 ? '-100vh' : '100vh', false);
-            mpfsSlideIn = null;
-        }
-        if (went && pre) {
-            scrayMpfsSlideTo(el, dir > 0 ? '-100vh' : '100vh', true);
-            mpfsPre.root.style.display = 'block';
-            pre.el.style.transition = `transform ${MPFS_SLIDE_MS}ms cubic-bezier(.22,.8,.25,1)`;
-            pre.el.style.transform = 'translate3d(0, 0, 0)';
-            clearTimeout(pre.warmT);
-            pre.live = true;                         // 15.217: the warm-up's rewind leaves it alone now
-            if (pre.el.currentTime > 1) { try { pre.el.currentTime = 0; } catch (e) { /* at the start already */ } }
-            Promise.resolve(pre.el.play()).catch(() => { /* shows its first frame instead */ });
-            mpfsLiveSlot = pre;
-            const h = mpfsHandover = { slot: pre, navAt, until: Date.now() + MPFS_SLIDE_IN_WINDOW_MS };
-            setTimeout(() => {
-                if (mpfsHandover === h && !window.fullscreenReloadActive) scrayMpfsHandoverIfPending(true);
-            }, MPFS_SLIDE_MS + 1800);
-            return;
-        }
-        if (went) {
-            scrayMpfsPreRetreat();
-            scrayMpfsSlideTo(el, dir > 0 ? '-100vh' : '100vh', true);
-            const si = mpfsSlideIn = { dir, navAt, until: Date.now() + MPFS_SLIDE_IN_WINDOW_MS };
-            // Nothing loaded after all (the list was empty, say): bring the picture back.
-            setTimeout(() => {
-                if (mpfsSlideIn === si && !window.fullscreenReloadActive) scrayMpfsSlideInIfPending(true);
-            }, MPFS_SLIDE_MS + 1800);
-            return;
-        }
-        picMove('0px', true);
-        scrayMpfsPreRetreat();
-        setTimeout(() => { if (!dragging && !mpfsSlideIn && !mpfsHandover && !mpfsLiveSlot) scrayMpfsSlideClear(); }, MPFS_SLIDE_MS + 30);
+        if (!commit || !scrayMpfsSwipeOn(targets ? targets['1'] : null)) springBack();
     };
     const cancelDrag = () => { tracking = false; if (dragging) endDrag(0, false); };
 
@@ -3364,12 +3312,6 @@ function setupMpfsSwipeExit() {
         const touch = e.touches[0];
         const target = touch.target;
 
-        // A touch on the controls while a preview still stands in: switch to the player now (15.219).
-        if (mpfsLiveSlot && (target?.closest?.('.plyr__controls, .plyr__progress, #permanentProgressBar') ||
-            (typeof scrayPointInControlArea === 'function' && scrayPointInControlArea(touch.clientX, touch.clientY)))) {
-            scrayMpfsHandoverNow();
-        }
-
         // Don't hijack the seek bar, controls, or frame-step circles
         if (target?.closest?.('.plyr__controls')) return;
         if (target?.closest?.('.plyr__progress')) return;
@@ -3382,9 +3324,10 @@ function setupMpfsSwipeExit() {
         startY = lastY = touch.clientY;
         lastT = Date.now(); vY = 0;
         tracking = true;
+        followTouch(target);
     }, { passive: true });
 
-    document.addEventListener('touchmove', (e) => {
+    const onMove = (e) => {
         if (!tracking) return;
         if (!e.touches || e.touches.length !== 1 || !isMpfs() ||
             window.scrayZoomBlocksGestures?.() || (ofzTouch && ofzTouch.mode) ||
@@ -3396,6 +3339,8 @@ function setupMpfsSwipeExit() {
             decided = true;
             // Sideways is the scrub's (and a paused video's jog): leave it alone.
             if (Math.abs(dy) < Math.abs(dx) * 1.2) { tracking = false; return; }
+            // 15.282: the last swipe is still sliding - finish it now, so this drag starts from the video it went to.
+            scrayMpfsSwapNow();
             dragging = true;
             document.body.classList.add('scray-mpfs-swiping');
             targets = { '1': scrayMpfsTargetFor(1), '-1': null };   // 15.220: down closes, nothing rides in from above
@@ -3404,9 +3349,9 @@ function setupMpfsSwipeExit() {
         if (now - lastT >= 8) { vY = (t.clientY - lastY) / (now - lastT); lastY = t.clientY; lastT = now; }   // over 8ms at least, or one quick event reads as a flick
         picMove(dy + 'px', false);
         scrayMpfsPreFollow(dy, targets);
-    }, { passive: true });
+    };
 
-    document.addEventListener('touchend', (e) => {
+    const onEnd = (e) => {
         if (!tracking) return;
         if (e.touches && e.touches.length > 0) return;
         tracking = false;
@@ -3418,9 +3363,28 @@ function setupMpfsSwipeExit() {
             (Math.abs(dy) >= PORTRAIT_FS_SWIPE_EXIT_THRESHOLD_PX ||
              (Math.abs(dy) >= MPFS_SWIPE_FLICK_MIN_PX && Math.abs(v) >= MPFS_SWIPE_FLICK_V && Math.sign(v) === Math.sign(dy)));
         endDrag(dy, commit);
-    }, { passive: true });
+    };
 
+    document.addEventListener('touchmove', onMove, { passive: true });
+    document.addEventListener('touchend', onEnd, { passive: true });
     document.addEventListener('touchcancel', cancelDrag, { passive: true });
+
+    // native 15.282: a touch belongs to the element it started on for as long as it lasts. A finger that comes
+    // down on the outgoing picture just before the swap takes that away stops reaching the document: the swipe
+    // was lost, or the picture stuck part-way. So the element itself is listened to as well, for once it's gone.
+    function followTouch(el) {
+        const gone = fn => e => { if (!el.isConnected) fn(e); };
+        const move = gone(onMove), end = gone(onEnd), cancel = gone(cancelDrag);
+        const off = () => {
+            el.removeEventListener('touchmove', move);
+            ['touchend', 'touchcancel'].forEach(t => [end, cancel, off].forEach(f => el.removeEventListener(t, f)));
+        };
+        el.addEventListener('touchmove', move, { passive: true });
+        el.addEventListener('touchend', end, { passive: true });
+        el.addEventListener('touchcancel', cancel, { passive: true });
+        el.addEventListener('touchend', off, { passive: true });
+        el.addEventListener('touchcancel', off, { passive: true });
+    }
 
     console.log('Portrait fullscreen swipe navigation initialized');
 }
@@ -3449,7 +3413,7 @@ function setupMpfsSwipeExit() {
 // is (see triggerSwipeRandomVideo); MPFS survives the source change through
 // the wasPlainFullscreenBeforeLoad restore in playVideoInline.
 const MPFS_NAV_ORDER_KEY = 'scray_reels_order';   // 'random' (default) or 'ordered'
-const MPFS_NAV_COOLDOWN_MS = 300;                 // ⚙️ one swipe, one move (15.219: was 700 - it ate quick swipes)
+const MPFS_NAV_COOLDOWN_MS = 120;                 // ⚙️ one swipe, one move (15.282: was 300 - it ate quick swipes)
 const MPFS_NAV_BACK_MAX = 50;                     // ⚙️ how far back down-swipes can go in random
 const mpfsNavBack = [];
 const mpfsNavFwd = [];
@@ -3463,11 +3427,10 @@ const MPFS_SWIPE_DECIDE_PX = 12;      // ⚙️ the finger moves this far before
 const MPFS_SWIPE_FLICK_V = 0.45;      // ⚙️ a flick this fast (px per ms) moves on...
 const MPFS_SWIPE_FLICK_MIN_PX = 25;   // ⚙️ ...if it went at least this far
 const MPFS_SLIDE_MS = 260;            // ⚙️ the slide off and the slide in
-const MPFS_SLIDE_IN_WINDOW_MS = 9000; // a video that takes longer than this just appears
-let mpfsSlideIn = null;               // { dir, until } - the next video slides in when it is up
 
 function scrayIsMpfsNow() {
-    return !!window.plyrPlayer?.fullscreen?.active &&
+    // mpfsSourceSwap: Plyr has dropped the fullscreen class for the moment a swipe's source swap takes (15.282).
+    return (mpfsSourceSwap || !!window.plyrPlayer?.fullscreen?.active) &&
         !manualRotationActive &&
         window.matchMedia('(orientation: portrait)').matches;
 }
@@ -3487,39 +3450,19 @@ function scrayMpfsSlideClear() {
     });
     document.body.classList.remove('scray-mpfs-swiping');
 }
-/**
- * The video swiped to is up (endFullscreenReload, just before the black mask
- * lifts): start it a screen below (up-swipe) or above (down-swipe) and slide
- * it into place. Plyr may have rebuilt the wrapper, so it is looked up again.
- */
-function scrayMpfsSlideInIfPending(force) {
-    const p = mpfsSlideIn;
-    if (!p) return;
-    // 15.219: a swipe can come before the last one's video has loaded; that earlier load finishing isn't
-    // this one's cue. Only once this swipe's own load has started (or on the give-up timer).
-    if (!force && mpfsLastLoadStart < p.navAt && Date.now() <= p.until) return;
-    mpfsSlideIn = null;
-    const el = scrayMpfsWrap();
-    if (!el || Date.now() > p.until || !scrayIsMpfsNow()) { scrayMpfsSlideClear(); return; }
-    scrayMpfsSlideTo(el, p.dir > 0 ? '100vh' : '-100vh', false);
-    void el.offsetHeight;                        // the start position is laid out before the slide begins
-    requestAnimationFrame(() => {
-        scrayMpfsSlideTo(el, '0px', true);
-        setTimeout(() => { if (!mpfsSlideIn) scrayMpfsSlideClear(); }, MPFS_SLIDE_MS + 40);
-    });
-}
-
 function scrayMpfsRandomOrder() {
     try { return localStorage.getItem(MPFS_NAV_ORDER_KEY) !== 'ordered'; } catch (e) { return true; }
 }
 
-function scrayMpfsNavPlay(entry, startAt = null) {
+/** Play what a swipe went to. slot: the preload slot holding it, if one is (15.282) - its <video> becomes the player's. */
+function scrayMpfsNavPlay(entry, slot = null) {
     mpfsNavExpectId = scrayMpfsNavId(entry.video);
-    // native 15.217: a previewed swipe always starts the player where the preview is (at least 0.05s, so it
-    // counts as an explicit start and the file's own resume point doesn't send it somewhere else first).
-    const at = (typeof startAt === 'number' && isFinite(startAt)) ? Math.max(0.05, startAt) : null;
-    Promise.resolve(window.inlineVideoPlayer?.play(entry.video, entry.ctx, entry.idx, at))
-        .catch(err => console.warn('[mpfs-nav] play failed:', err));
+    const opts = scrayIsMpfsNow() ? { mpfs: { slot } } : {};
+    const tok = mpfsWaitTok;
+    Promise.resolve(window.inlineVideoPlayer?.play(entry.video, entry.ctx, entry.idx, null, opts))
+        .catch(err => console.warn('[mpfs-nav] play failed:', err))
+        // Playing, opened elsewhere (a picture, VLC) or failed: either way nothing is being waited for now.
+        .then(() => scrayMpfsWaitEnd(tok));
 }
 
 // ---- where a swipe goes (native 15.215) --------------------------------
@@ -3596,14 +3539,13 @@ function scrayMpfsTargetFor(dir) {
 }
 
 /**
- * dir +1 = the next video (swipe up), -1 = the one before (swipe down).
- * Decides at once whether there is anywhere to go - false (with the reason
- * shown) when not, so the picture springs back - and moves after delayMs
- * (the slide off the screen, native 15.214). opts.target is the video the
- * swipe showed sliding in (15.215); opts.startAt() says where its preview
- * had got to, so the player starts there.
+ * dir +1 = the next video (swipe up), -1 = the one before (no swipe asks for
+ * that since 15.220). Works out and books where the swipe goes, and returns
+ * the function that plays it - called with the preload slot once the slide is
+ * done (scrayMpfsSwipeOn) - or false when there is nowhere to go, so the
+ * picture springs back. target is the video the swipe showed sliding in.
  */
-function scrayMpfsNav(dir, delayMs = 0, opts = {}) {
+function scrayMpfsNav(dir, target) {
     const now = Date.now();
     if (now - mpfsNavLastAt < MPFS_NAV_COOLDOWN_MS) return false;
     if (scrayMpfsRandomOrder() && dir < 0 && !mpfsNavBack.length) {
@@ -3611,77 +3553,85 @@ function scrayMpfsNav(dir, delayMs = 0, opts = {}) {
         return false;
     }
     mpfsNavLastAt = now;
-    const target = opts.target || null;
-    setTimeout(() => {
-        try {
-            const cur = window.currentPlayingVideo;
-            const startAt = typeof opts.startAt === 'function' ? opts.startAt() : null;
-            if (!scrayMpfsRandomOrder()) {
-                window.lastPlayLabel = dir > 0 ? 'Next in List' : 'Previous in List';
-                showPlayerFeedback(dir > 0 ? '⬆ Next' : '⬇ Previous', 'top-left');
-                if (target && target.kind === 'list') scrayMpfsNavPlay(target, startAt);
-                else if (dir > 0) playNextInCurrentList(); else playPreviousInCurrentList();
-                return;
-            }
-            // Something else played since the last swipe: the way forward no longer leads anywhere.
-            if (mpfsNavExpectId !== null && scrayMpfsNavId(cur) !== mpfsNavExpectId) mpfsNavFwd.length = 0;
-            const here = cur ? { video: cur, ctx: currentListContext, idx: currentVideoIndex } : null;
-            const same = e => e && target && scrayMpfsNavId(e.video) === scrayMpfsNavId(target.video);
-            if (dir > 0) {
-                if (here) {
-                    mpfsNavBack.push(here);
-                    if (mpfsNavBack.length > MPFS_NAV_BACK_MAX) mpfsNavBack.shift();
-                }
-                const f = mpfsNavFwd.pop();
-                if (f) { showPlayerFeedback('⬆ Next', 'top-left'); scrayMpfsNavPlay(f, same(f) ? startAt : null); return; }
-                showPlayerFeedback('🔀 Random', 'top-left');
-                window.lastPlayLabel = 'Random';
-                if (target && target.kind === 'random') {
-                    mpfsRandomQueue = mpfsRandomQueue.filter(e => scrayMpfsNavId(e.video) !== scrayMpfsNavId(target.video));
-                    window.scrayNoteRandomPlay?.(target.video);      // as X records its own picks
-                    scrayMpfsNavPlay(target, startAt);
-                    return;
-                }
-                mpfsNavExpectId = null;
-                document.getElementById('playRandomFilteredBtn')?.click();
-                return;
-            }
-            const b = mpfsNavBack.pop();
-            if (!b) { showPlayerFeedback('Nothing before this one', 'top-left'); return; }
-            if (here) mpfsNavFwd.push(here);
-            showPlayerFeedback('⬇ Previous', 'top-left');
-            scrayMpfsNavPlay(b, same(b) ? startAt : null);
-        } catch (err) {
-            console.warn('[mpfs-nav] failed:', err);
-        }
-    }, delayMs);
-    return true;
+    if (!scrayMpfsRandomOrder()) {
+        window.lastPlayLabel = dir > 0 ? 'Next in List' : 'Previous in List';
+        showPlayerFeedback(dir > 0 ? '⬆ Next' : '⬇ Previous', 'top-left');
+        if (target && target.kind === 'list') return slot => scrayMpfsNavPlay(target, slot);
+        return () => { scrayMpfsWaitEnd(); if (dir > 0) playNextInCurrentList(); else playPreviousInCurrentList(); };
+    }
+    const cur = window.currentPlayingVideo;
+    // Something else played since the last swipe: the way forward no longer leads anywhere.
+    if (mpfsNavExpectId !== null && scrayMpfsNavId(cur) !== mpfsNavExpectId) mpfsNavFwd.length = 0;
+    const here = cur ? { video: cur, ctx: currentListContext, idx: currentVideoIndex } : null;
+    if (dir < 0) {
+        const b = mpfsNavBack.pop();
+        if (here) mpfsNavFwd.push(here);
+        showPlayerFeedback('⬇ Previous', 'top-left');
+        return slot => scrayMpfsNavPlay(b, slot);
+    }
+    if (here) {
+        mpfsNavBack.push(here);
+        if (mpfsNavBack.length > MPFS_NAV_BACK_MAX) mpfsNavBack.shift();
+    }
+    const f = mpfsNavFwd.pop();
+    if (f) { showPlayerFeedback('⬆ Next', 'top-left'); return slot => scrayMpfsNavPlay(f, slot); }
+    showPlayerFeedback('🔀 Random', 'top-left');
+    window.lastPlayLabel = 'Random';
+    if (target && target.kind === 'random') {
+        mpfsRandomQueue = mpfsRandomQueue.filter(e => scrayMpfsNavId(e.video) !== scrayMpfsNavId(target.video));
+        window.scrayNoteRandomPlay?.(target.video);      // as X records its own picks
+        return slot => scrayMpfsNavPlay(target, slot);
+    }
+    // Swiped past everything lined up: draw X's pick now.
+    mpfsNavExpectId = null;
+    return async () => {
+        const tok = mpfsWaitTok;
+        let p = null;
+        try { p = await window.scrayRandomFilteredPick?.(); } catch (e) { /* X itself, below */ }
+        if (tok !== mpfsWaitTok) return;                 // swiped again, or left, while it was drawn
+        if (p && p.video) { window.scrayNoteRandomPlay?.(p.video); scrayMpfsNavPlay({ video: p.video, ctx: 'main', idx: p.index }); return; }
+        scrayMpfsWaitEnd();
+        document.getElementById('playRandomFilteredBtn')?.click();
+    };
 }
 
 // ---- preloading the next few videos (native 15.215, several ahead 15.221) --
-// As TikTok mode did: hidden <video>s hold the videos the next up-swipes would
-// go to (15.221: the next MPFS_PRE_AHEAD of them, not just one), each with its
-// start buffered. They are loaded once the video on screen is playing, one
+// Hidden <video>s hold the videos the next up-swipes would go to, each with
+// its start buffered. They are loaded once the video on screen is playing, one
 // after another, nearest first, so they don't compete with it or each other.
-// During a drag the next one rides in from below with the finger; on a
-// committed swipe it slides into place and plays (muted) while the real player
-// loads the same video behind it, from the second the preview has reached.
-// When the player is up (endFullscreenReload) it is lined up with the preview
-// and the preview goes - scrayMpfsHandoverIfPending. The ones further ahead
-// are already loaded, so a quick second or third swipe has its picture ready
-// too. Pictures and the formats only VLC plays aren't previewed: those swipes
-// slide in once loaded, as in 15.214. (15.220: down closes the video, so
-// nothing is preloaded for it.)
+// During a drag the next one rides in from below with the finger.
+//
+// ---- A SWIPE'S SWAP (native 15.282) ----
+// On a committed swipe the preloaded <video> slides into place, playing, and
+// then BECOMES the player's own <video>: playVideoInline hands it to Plyr
+// instead of letting it make a new one (scrayPlyrSourceWith). It isn't loaded
+// again, so nothing restarts or stutters, and it carries on from where it is.
+// 15.215 - 15.281 instead kept it as a stand-in while the player loaded the
+// same video a second time behind it, and then tried to line the two up: that
+// was the restart, and why the title and controls came seconds late.
+//
+// The previews live in a shadow root inside .plyr, between the picture and the
+// controls: so the title, bar and clock stay on top while a video slides in,
+// and nothing that looks for the player's <video> (selectors, or the document's
+// media listeners) finds a preview.
+//
+// A video that isn't ready when it is swiped to shows the usual loading card
+// on black (scrayMpfsWaitBegin) and plays when it can. If its preload had
+// started, that same load carries on. Pictures and the formats only VLC plays
+// aren't preloaded. (15.220: down closes the video, so nothing is preloaded
+// for it.)
 const MPFS_PRE_NO_PLAY = new Set(['mkv', 'wmv', 'avi', 'flv', 'mpg', 'mpeg', 'rm', 'rmvb', 'asf',
                                   'f4v', 'vob', 'divx', 'ogv', 'mts', 'm2v']);   // as SCRAY_UNPLAYABLE_EXT
 const MPFS_PRE_DELAY_MS = 150;         // ⚙️ after the video on screen starts playing (15.217: was 600 - a quick swipe beat it)
-const MPFS_PRE_WARM_MS = 900;          // ⚙️ each preview plays this long, muted and off screen, then rewinds (15.221: was 400)
+const MPFS_PRE_WARM_MS = 900;          // ⚙️ each preview plays this long at most, muted and off screen, then rewinds (15.221: was 400)
+const MPFS_PRE_WARM_S = 3;             // ⚙️ 15.282: ...or until this many seconds are buffered, if sooner
 const MPFS_PRE_NEXT_WAIT_MS = 5000;    // ⚙️ 15.221: the longest one preview's warm-up holds up the next one's
-const MPFS_HANDOVER_MAX_MS = 3000;     // ⚙️ 15.217: the longest the preview waits for the player to catch up
-const MPFS_HANDOVER_LEAD_S = 0.4;      // ⚙️ 15.217: the player is sent this far ahead of the preview, then the preview catches up
-const MPFS_HANDOVER_SYNC_S = 0.35;     // ⚙️ the player is moved to the preview's time if further apart than this
-let mpfsPre = null;                    // { root, pool: [slot, ...] } - MPFS_PRE_AHEAD slots, each { el, key, tok, live }
-let mpfsHandover = null;               // { slot, until } - a preview standing in until the player is up
+const MPFS_WAIT_CARD_MS = 300;         // ⚙️ 15.282: a video swiped to that still isn't showing after this gets the loading card
+let mpfsPre = null;                    // { root, box, pool: [slot, ...] } - MPFS_PRE_AHEAD slots, each { el, key, tok, live, failed, at }
+let mpfsSwap = null;                   // { run, t } - a swipe's slide under way; run makes the video it went to the player's
+let mpfsWaiting = false;               // the video swiped to isn't up yet: black, with the loading card
+let mpfsSourceSwap = false;            // Plyr is swapping a swipe's source in this very turn, fullscreen class off
+let mpfsWaitTok = 0;                   // the latest swipe's number, so an overtaken one doesn't end its wait
 let mpfsPrepareT = 0;
 
 function scrayMpfsPreviewable(v) {
@@ -3690,38 +3640,50 @@ function scrayMpfsPreviewable(v) {
     return !MPFS_PRE_NO_PLAY.has(String(v.filename || '').split('.').pop().toLowerCase());
 }
 
+function scrayMpfsPreMake(box) {
+    const el = document.createElement('video');
+    el.muted = true;
+    el.playsInline = true;
+    el.setAttribute('playsinline', '');
+    el.setAttribute('webkit-playsinline', '');
+    el.setAttribute('disablepictureinpicture', '');
+    el.preload = 'none';
+    // The size the player's own video has in MPFS (style.css), so nothing shifts when it takes over.
+    el.style.cssText = 'position:absolute;top:var(--scray-pre-top,0px);left:0;width:100vw;height:100vh;object-fit:contain;object-position:center;' +
+        'background:#000;transform:translate3d(0,100vh,0);will-change:transform;pointer-events:none;';
+    box.appendChild(el);
+    return el;
+}
+
+/** Line the layer up with where the player's own video sits, in case 100vh isn't quite the player's height. */
+function scrayMpfsPreFit() {
+    const media = window.plyrPlayer?.media, host = window.plyrPlayer?.elements?.container;
+    if (!mpfsPre || !media || !host || zoomScale > 1 || document.body.classList.contains('scray-mpfs-swiping')) return;
+    const m = media.getBoundingClientRect(), h = host.getBoundingClientRect();
+    if (m.height > 0 && Math.abs(m.top - h.top) < 60) mpfsPre.box.host.style.setProperty('--scray-pre-top', `${Math.round(m.top - h.top)}px`);
+}
+
 function scrayMpfsPreBuild() {
-    if (mpfsPre && mpfsPre.root.isConnected) return mpfsPre;
+    const host = window.plyrPlayer?.elements?.container;
+    if (mpfsPre && mpfsPre.root.isConnected && mpfsPre.root.parentNode === host) return mpfsPre;
+    if (mpfsPre) { scrayMpfsPreDrop(); mpfsPre.root.remove(); }
     const root = document.createElement('div');
     root.id = 'scrayMpfsPre';
-    // Above the reload mask (2147483000) and the loading spinner (2147483001).
+    // Over the picture (z auto), under the controls (z 3).
     // 15.217: laid out from the start (display:block), the previews parked a screen away. In a display:none
     // layer WebKit didn't buffer them, so the "preloaded" video was still loading when the swipe showed it.
-    root.style.cssText = 'position:fixed;inset:0;z-index:2147483002;pointer-events:none;display:block;overflow:hidden;background:transparent;';
-    const mk = () => {
-        const el = document.createElement('video');
-        el.className = 'scray-mpfs-pre';
-        el.muted = true;
-        el.playsInline = true;
-        el.setAttribute('playsinline', '');
-        el.setAttribute('webkit-playsinline', '');
-        el.setAttribute('disablepictureinpicture', '');
-        el.preload = 'none';
-        el.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:center;' +
-            'background:#000;transform:translate3d(0,100vh,0);will-change:transform;';
-        root.appendChild(el);
-        return { el, key: null, tok: 0 };
-    };
+    root.style.cssText = 'position:absolute;inset:0;z-index:2;pointer-events:none !important;display:block;overflow:hidden;background:transparent;';
+    const box = root.attachShadow({ mode: 'open' });
     const pool = [];
-    for (let i = 0; i < MPFS_PRE_AHEAD; i++) pool.push(mk());
-    mpfsPre = { root, pool };
-    document.body.appendChild(root);
+    for (let i = 0; i < MPFS_PRE_AHEAD; i++) pool.push({ el: scrayMpfsPreMake(box), key: null, tok: 0 });
+    mpfsPre = { root, box, pool };
+    host.appendChild(root);
     return mpfsPre;
 }
 
 /** One slot let go: nothing loaded, parked below. */
 function scrayMpfsPreEmpty(sl) {
-    sl.tok++; sl.key = null;
+    sl.tok++; sl.key = null; sl.live = false; sl.failed = false;
     clearTimeout(sl.warmT);
     try { sl.el.pause(); } catch (e) { /* fine */ }
     sl.el.removeAttribute('src');
@@ -3736,11 +3698,27 @@ function scrayMpfsPreDrop() {
     mpfsPre.root.style.display = 'none';
 }
 
-/** A slot holding target's video, loaded enough to show, or null. (dir is kept for the callers; only up preloads.) */
-function scrayMpfsPreSlotFor(dir, target) {
-    if (!mpfsPre || !target || dir < 0) return null;
+/** The slot holding target's video, loaded or loading, or null. */
+function scrayMpfsPreSlotFor(target) {
+    if (!mpfsPre || !target) return null;
     const key = scrayMpfsNavId(target.video);
-    return mpfsPre.pool.find(sl => !sl.live && sl.key === key && sl.el.getAttribute('src')) || null;
+    return mpfsPre.pool.find(sl => !sl.live && !sl.failed && sl.key === key && sl.el.getAttribute('src') && !sl.el.error) || null;
+}
+/** Enough of it is there to slide in playing. */
+const scrayMpfsPreReady = sl => !!sl && sl.el.readyState >= 3;
+
+/** 15.282: the slot's <video>, let go of by the preloader to become the player's. A new one takes its place. */
+function scrayMpfsPreTake(sl, video) {
+    if (!sl || !mpfsPre || !mpfsPre.pool.includes(sl)) return null;
+    if (sl.key !== scrayMpfsNavId(video) || sl.failed || !sl.el.getAttribute('src') || sl.el.error) return null;
+    const el = sl.el;
+    sl.tok++;                                  // any warm-up still running leaves it alone from here
+    clearTimeout(sl.warmT);
+    sl.key = null; sl.live = false;
+    sl.el = scrayMpfsPreMake(mpfsPre.box);
+    el.removeAttribute('style');
+    el.removeAttribute('disablepictureinpicture');
+    return el;
 }
 
 /**
@@ -3750,11 +3728,11 @@ function scrayMpfsPreSlotFor(dir, target) {
  */
 async function scrayMpfsPreLoad(sl, t, key) {
     const my = ++sl.tok;
+    const el = sl.el;
     sl.key = key;                              // claimed straight away, so an overlapping prepare leaves it be
+    sl.failed = false;
+    sl.at = t.video.__bmStartAt > 0 ? t.video.__bmStartAt : 0;   // a bookmark row starts at its bookmark
     clearTimeout(sl.warmT);
-    try { sl.el.pause(); } catch (e) { /* fine */ }
-    sl.el.removeAttribute('src');
-    try { sl.el.load(); } catch (e) { /* nothing loaded */ }
     let url = null;
     try {
         const fresh = await refreshVideoBeforeUse(t.video);
@@ -3762,29 +3740,40 @@ async function scrayMpfsPreLoad(sl, t, key) {
     } catch (e) { console.warn('[mpfs-pre] no link:', e && e.message); }
     if (sl.tok !== my) return;
     if (!url) { sl.key = null; return; }
-    sl.el.preload = 'auto';
-    sl.el.src = url;
-    try { sl.el.load(); } catch (e) { /* loads anyway */ }
+    el.preload = 'auto';
+    el.src = url;
+    try { el.load(); } catch (e) { /* loads anyway */ }
     await new Promise(resolve => {
-        let done = false;
-        const fin = () => { if (!done) { done = true; clearTimeout(cap); resolve(); } };
-        const cap = setTimeout(fin, MPFS_PRE_NEXT_WAIT_MS);
-        Promise.resolve(sl.el.play()).then(() => {
-            sl.warmT = setTimeout(() => {
-                if (sl.tok === my && !(mpfsHandover && mpfsHandover.slot === sl) && !sl.live) {
-                    try { sl.el.pause(); sl.el.currentTime = 0; } catch (e) { /* fine */ }
+        let playingAt = 0, asked = !sl.at;
+        const cap = setTimeout(resolve, MPFS_PRE_NEXT_WAIT_MS);      // the next one's turn; this one goes on
+        const fin = () => { clearTimeout(cap); resolve(); };
+        Promise.resolve(el.play()).catch(() => { /* it still buffers from preload */ });
+        const look = () => {
+            if (sl.tok !== my || sl.live) { fin(); return; }          // let go, or swiped to
+            if (el.error) { sl.failed = true; fin(); return; }        // swiped to, it loads the usual way
+            if (!asked && el.readyState >= 1) { asked = true; try { el.currentTime = sl.at; } catch (e) { /* from the start */ } }
+            if (el.readyState >= 3 && !el.seeking) {
+                if (!playingAt) playingAt = Date.now();
+                let ahead = 0;
+                for (let i = 0; i < el.buffered.length; i++) {
+                    if (el.buffered.start(i) <= el.currentTime + 0.1) ahead = Math.max(ahead, el.buffered.end(i) - sl.at);
                 }
-                fin();
-            }, MPFS_PRE_WARM_MS);
-        }).catch(() => fin());                 // it still buffers from preload
+                const enough = ahead >= Math.min(MPFS_PRE_WARM_S, (el.duration || Infinity) - sl.at - 0.3);
+                if ((enough && el.currentTime > sl.at) || Date.now() - playingAt >= MPFS_PRE_WARM_MS) {
+                    try { el.pause(); el.currentTime = sl.at; } catch (e) { /* fine */ }
+                    fin();
+                    return;
+                }
+            }
+            sl.warmT = setTimeout(look, 60);
+        };
+        look();
     });
 }
 
 async function scrayMpfsPrepare() {
-    if (!scrayIsMpfsNow() || mpfsHandover || mpfsSlideIn) return;
-    // 15.217: a preview still on screen while the player catches up - the handover asks again when it's done.
-    // (15.221: the ones further ahead are already loaded, so a quick next swipe still has its picture.)
-    if (mpfsPre && mpfsPre.pool.some(sl => sl.live)) return;
+    // Mid-swipe, or the video on screen is still loading: it asks again once that one plays.
+    if (!scrayIsMpfsNow() || mpfsSwap || mpfsWaiting) return;
     const cur = window.currentPlayingVideo;
     if (!cur) return;
     const curId = scrayMpfsNavId(cur);
@@ -3804,6 +3793,7 @@ async function scrayMpfsPrepare() {
     }
     if (window.currentPlayingVideo !== cur || !scrayIsMpfsNow()) return;
     const P = scrayMpfsPreBuild();
+    scrayMpfsPreFit();
     P.root.style.display = 'block';            // 15.217: laid out again after a drop, so the previews buffer
     const want = scrayMpfsAheadTargets().filter(t => scrayMpfsPreviewable(t.video));
     const wantKeys = want.map(t => scrayMpfsNavId(t.video));
@@ -3816,7 +3806,7 @@ async function scrayMpfsPrepare() {
         const sl = P.pool.find(s => !s.live && s.key === null);
         if (!sl) break;
         await scrayMpfsPreLoad(sl, t, key);
-        if (window.currentPlayingVideo !== cur || !scrayIsMpfsNow() || (mpfsPre && mpfsPre.pool.some(s => s.live))) return;
+        if (window.currentPlayingVideo !== cur || !scrayIsMpfsNow() || mpfsSwap || mpfsWaiting) return;
     }
 }
 
@@ -3829,124 +3819,175 @@ function scrayMpfsPrepareSoon(ms = MPFS_PRE_DELAY_MS) {
 // 'playing' doesn't bubble - a capture listener on document still sees it.
 document.addEventListener('playing', e => {
     const t = e.target;
-    if (!t || t.tagName !== 'VIDEO' || t.classList.contains('scray-mpfs-pre')) return;
+    if (!t || t.tagName !== 'VIDEO') return;
+    if (window.plyrPlayer && t === window.plyrPlayer.media && !t.paused) scrayMpfsWaitEnd();   // what was waited for is up
     if (scrayIsMpfsNow()) scrayMpfsPrepareSoon();
-    else if (mpfsPre && !mpfsHandover) scrayMpfsPreDrop();
+    else if (mpfsPre) scrayMpfsPreDrop();
 }, true);
 
-/** During a drag: the next video's preview rides in from below with the finger (up only). */
+/** During a drag: the next video rides in from below with the finger (up only), if it is ready. */
 function scrayMpfsPreFollow(dy, targets) {
     if (!mpfsPre) return;
-    const sl = dy < 0 ? scrayMpfsPreSlotFor(1, targets && targets['1']) : null;
+    const sl = dy < 0 ? scrayMpfsPreSlotFor(targets && targets['1']) : null;
+    const ride = scrayMpfsPreReady(sl) ? sl : null;
     mpfsPre.pool.forEach(o => {
-        if (o === sl || o.live) return;
+        if (o.live) return;
         o.el.style.transition = 'none';
-        o.el.style.transform = 'translate3d(0, 100vh, 0)';
+        o.el.style.transform = o === ride ? `translate3d(0, calc(100vh + ${dy}px), 0)` : 'translate3d(0, 100vh, 0)';
     });
-    if (!sl) return;
-    mpfsPre.root.style.display = 'block';
-    sl.el.style.transition = 'none';
-    sl.el.style.transform = `translate3d(0, calc(100vh + ${dy}px), 0)`;
 }
 
 /** The drag fell short: the preview goes back where it came from. */
 function scrayMpfsPreRetreat() {
     if (!mpfsPre) return;
     mpfsPre.pool.forEach(sl => {
-        if (sl.live) return;                     // 15.219: the one on screen as the picture stays
+        if (sl.live) return;
         sl.el.style.transition = `transform ${MPFS_SLIDE_MS}ms cubic-bezier(.22,.8,.25,1)`;
         sl.el.style.transform = 'translate3d(0, 100vh, 0)';
     });
 }
 
 /**
- * The player is up after a previewed swipe (endFullscreenReload, just before
- * the mask lifts): put the real picture back in place under the preview, line
- * the player up with where the preview has got to, then take the preview away.
- * True when there was a handover to do.
+ * A swipe up that counts (native 15.282). The old picture slides off with the
+ * next one behind it, if that is ready, and its details go up at once. When
+ * the slide ends it becomes the player's. Not ready: the loading card instead.
+ * False when there is nowhere to go.
  */
-let mpfsLiveSlot = null;          // 15.219: the preview on screen as the picture, from a swipe to its handover
-let mpfsHandoverRun = null;       // the handover being watched (its h), so a new swipe or a control touch can end it
-let mpfsLastLoadStart = 0;        // when the player's own <video> last began loading a source
-document.addEventListener('loadstart', e => {
-    const t = e.target;
-    if (t && t.tagName === 'VIDEO' && !t.classList.contains('scray-mpfs-pre')) mpfsLastLoadStart = Date.now();
-}, true);
-
-/** The preview on screen goes back to waiting: paused, parked, no longer the picture. */
-function scrayMpfsParkLive(slot, slideDir) {
-    if (!slot) return;
-    const pv = slot.el;
-    const park = () => {
-        slot.live = false;
-        try { pv.pause(); } catch (e) { /* fine */ }
-        pv.style.transition = 'none';
-        pv.style.transform = 'translate3d(0, 100vh, 0)';
-        slot.key = null;                   // the next prepare refills it
+function scrayMpfsSwipeOn(target) {
+    const play = scrayMpfsNav(1, target);
+    if (!play) return false;
+    const sl = scrayMpfsPreSlotFor(target);
+    const video = target && target.video;
+    mpfsWaitTok++;
+    if (!mpfsWaiting) scrayMpfsSlideTo(scrayMpfsWrap(), '-100vh', true);
+    if (scrayMpfsPreReady(sl)) {
+        clearTimeout(sl.warmT);
+        sl.live = true;                          // the warm-up's rewind leaves it alone now
+        if (sl.el.currentTime > (sl.at || 0) + 1) { try { sl.el.currentTime = sl.at || 0; } catch (e) { /* plays on */ } }
+        sl.el.style.transition = `transform ${MPFS_SLIDE_MS}ms cubic-bezier(.22,.8,.25,1)`;
+        sl.el.style.transform = 'translate3d(0, 0, 0)';
+        Promise.resolve(sl.el.play()).catch(() => { /* the player plays it in a moment */ });
+        // A wait for the video before this one is over: this one is here.
+        document.body.classList.remove('scray-mpfs-wait');
+        // Its name and details now, not at the end of the slide. A frame later, so the slide is off first.
+        requestAnimationFrame(() => {
+            if (mpfsSwap && sl.live) { try { window.rebuildVideoInfoDisplay?.(video); } catch (e) { /* playVideoInline does it again */ } }
+        });
+    } else {
+        scrayMpfsWaitBegin(video);
+    }
+    const swap = mpfsSwap = {
+        run: () => {
+            if (mpfsWaiting && !scrayMpfsPreReady(sl)) { try { window.plyrPlayer?.pause(); } catch (e) { /* fine */ } }   // the last one, off screen
+            Promise.resolve(play(sl)).catch(err => { console.warn('[mpfs-nav] failed:', err); scrayMpfsWaitEnd(); });
+        }
     };
-    if (mpfsLiveSlot === slot) mpfsLiveSlot = null;
-    if (!slideDir) { park(); return; }
-    // A new swipe: off the screen the way the finger went, then parked.
-    pv.style.transition = `transform ${MPFS_SLIDE_MS}ms cubic-bezier(.22,.8,.25,1)`;
-    pv.style.transform = `translate3d(0, ${slideDir > 0 ? '-100vh' : '100vh'}, 0)`;
-    setTimeout(park, MPFS_SLIDE_MS + 30);
+    swap.t = setTimeout(() => { if (mpfsSwap === swap) scrayMpfsSwapNow(); }, MPFS_SLIDE_MS);
+    return true;
 }
 
-/** 15.219: a new swipe while a preview is still standing in - its handover is called off. */
-function scrayMpfsAbortHandover() {
-    mpfsHandover = null;
-    if (mpfsHandoverRun) { mpfsHandoverRun.ended = true; mpfsHandoverRun = null; }
+/** End the slide under way now, if there is one: the video it went to becomes the player's. */
+function scrayMpfsSwapNow() {
+    const s = mpfsSwap;
+    if (!s) return;
+    mpfsSwap = null;
+    clearTimeout(s.t);
+    s.run();
 }
 
-/** 15.219: a touch on the controls while a preview stands in - switch to the player now, so they show. */
-function scrayMpfsHandoverNow() {
-    if (mpfsHandoverRun) mpfsHandoverRun.now = true;
+/** The video swiped to isn't ready: black, with the usual loading card, until it plays. */
+function scrayMpfsWaitBegin(video) {
+    mpfsWaiting = true;
+    document.body.classList.add('scray-mpfs-wait');
+    if (video) scrayShowPreviewTitle(video);
+    else {
+        const ov = document.getElementById('plyr-loading-overlay');
+        if (ov) { ov.innerHTML = '<div style="font-size: 0.9rem; font-weight: bold;">Loading...</div>'; ov.style.display = 'block'; }
+    }
+    window.beginVideoLoadHold?.();
+    // The bar is still the last video's.
+    const fill = document.querySelector('.permanent-progress-filled');
+    const stamp = document.querySelector('.permanent-progress-timestamp');
+    if (fill) fill.style.width = '0%';
+    if (stamp) stamp.textContent = '0:00 / 0:00';
+}
+
+/** It is up, or never will be (an error, VLC, left MPFS). tok: only if no newer swipe has started since. */
+function scrayMpfsWaitEnd(tok) {
+    if (tok !== undefined && tok !== mpfsWaitTok) return;
+    if (!mpfsWaiting && !document.body.classList.contains('scray-mpfs-wait')) return;
+    if (mpfsSwap) return;                        // sliding to the next one already
+    mpfsWaiting = false;
+    document.body.classList.remove('scray-mpfs-wait');
+    scrayMpfsSlideClear();
+}
+
+/** The preloads end with MPFS, however it was left. (Called from the exitfullscreen handler.) */
+function scrayMpfsLeft() {
+    if (mpfsSwap) { clearTimeout(mpfsSwap.t); const s = mpfsSwap; mpfsSwap = null; s.run(); }   // left mid-slide: it still plays, in the page
+    scrayMpfsWaitEnd();
+    scrayMpfsSlideClear();
+    scrayMpfsPreDrop();
 }
 
 /**
- * The player is up after a previewed swipe (endFullscreenReload, just before
- * the mask lifts): put the real picture back in place under the preview, line
- * the player up with where the preview has got to, then take the preview away.
- * True when there was a handover to do.
+ * Set Plyr's source, with el as the <video> it uses (native 15.282).
+ * Plyr always makes a new <video> for a source and loads it. Here it is handed
+ * el, already loaded and playing, as that new one, and its load() is skipped.
+ * All in one turn: a <video> moved within the page in one turn keeps playing.
  */
-function scrayMpfsHandoverIfPending(force) {
-    const h = mpfsHandover;
-    if (!h) return false;
-    // 15.219: an earlier swipe's load finishing isn't this one's cue - wait for this swipe's own load.
-    if (!force && mpfsLastLoadStart < h.navAt && Date.now() <= h.until) return false;
-    mpfsHandover = null;
-    mpfsHandoverRun = h;
-    scrayMpfsSlideClear();
-    const pv = h.slot.el;
-    const finish = () => {
-        if (h.ended) return;
-        h.ended = true;
-        if (mpfsHandoverRun === h) mpfsHandoverRun = null;
-        scrayMpfsParkLive(h.slot, 0);
-        scrayMpfsPrepareSoon();
+function scrayPlyrSourceWith(el, source) {
+    const own = Object.getOwnPropertyDescriptor(document, 'createElement');
+    const make = document.createElement;
+    let give = el;
+    document.createElement = function (tag) {
+        if (give && String(tag).toLowerCase() === 'video') { const v = give; give = null; return v; }
+        return make.apply(document, arguments);
     };
-    if (Date.now() > h.until || !scrayIsMpfsNow()) { finish(); return true; }
-    // 15.217: the preview stays until the player is really playing at (or past) the preview's point - not a
-    // fixed 150ms, which showed the player still seeking or buffering: the pause. The player is sent a little
-    // ahead (MPFS_HANDOVER_LEAD_S), the preview plays on into it, and the switch happens when they meet.
-    const media = window.plyrPlayer && window.plyrPlayer.media;
+    el.load = () => {};
+    try { window.plyrPlayer.source = source; }
+    finally {
+        if (own) Object.defineProperty(document, 'createElement', own); else delete document.createElement;
+        delete el.load;
+    }
+    return window.plyrPlayer.media === el;
+}
+
+/** A still of what el is showing, to sit behind it while the page moves it, in case that blanks it for a frame. */
+function scrayMpfsStill(el) {
     try {
-        const t = pv.currentTime;
-        if (media && isFinite(t) && t > 0 && Math.abs((media.currentTime || 0) - t) > MPFS_HANDOVER_SYNC_S) {
-            media.currentTime = t + MPFS_HANDOVER_LEAD_S;
-        }
-    } catch (e) { /* the player carries on from where it started */ }
-    const deadline = Date.now() + MPFS_HANDOVER_MAX_MS;
-    const check = () => {
-        if (h.ended) return;
-        const m = window.plyrPlayer && window.plyrPlayer.media;
-        if (h.now || !m || !pv.isConnected || Date.now() > deadline || !scrayIsMpfsNow()) { finish(); return; }
-        const ready = !m.paused && !m.seeking && m.readyState >= 3;
-        if (ready && (pv.paused || pv.ended || m.currentTime >= pv.currentTime - 0.08)) { finish(); return; }
-        requestAnimationFrame(check);
-    };
-    requestAnimationFrame(check);
-    return true;
+        const w = el.videoWidth, h = el.videoHeight;
+        if (!w || !h || el.readyState < 2) return null;
+        const k = Math.min(1, 720 / Math.max(w, h));
+        const c = document.createElement('canvas');
+        c.width = Math.round(w * k); c.height = Math.round(h * k);
+        c.getContext('2d').drawImage(el, 0, 0, c.width, c.height);
+        c.style.cssText = 'position:absolute;top:0;left:0;width:100vw;height:100vh;object-fit:contain;object-position:center;z-index:-1;pointer-events:none;';
+        return c;
+    } catch (e) { return null; }
+}
+function scrayMpfsStillBehind(c) {
+    const wrap = c && window.plyrPlayer?.elements?.wrapper;
+    if (!wrap) return;
+    wrap.style.isolation = 'isolate';
+    wrap.insertBefore(c, wrap.firstChild);
+    setTimeout(() => { c.remove(); wrap.style.removeProperty('isolation'); }, 400);
+}
+
+/**
+ * The events a freshly loaded <video> would have sent. This one sent them
+ * while it was a preview, before anything was listening: the bar's length, the
+ * buttons, the zoom reset and the end of the loading hold all wait for them.
+ * Those it hasn't reached yet come by themselves.
+ */
+function scrayMpfsReplayEvents(el) {
+    const rs = el.readyState;
+    const due = [];
+    if (rs >= 1) due.push('durationchange', 'loadedmetadata');
+    if (rs >= 2) due.push('loadeddata');
+    if (rs >= 3) { due.push('canplay'); if (!el.paused) due.push('playing'); }
+    if (rs >= 1) due.push('progress');
+    due.forEach(type => el.dispatchEvent(new Event(type)));
 }
 
 // ---- the two circles' faces
@@ -4051,7 +4092,7 @@ document.addEventListener('click', e => {
 document.addEventListener('playing', e => {
     if (!scrayTtWantsMpfsUntil) return;
     const t = e.target;
-    if (!t || t.tagName !== 'VIDEO' || t.classList.contains('scray-mpfs-pre')) return;
+    if (!t || t.tagName !== 'VIDEO') return;
     const late = Date.now() > scrayTtWantsMpfsUntil;
     scrayTtWantsMpfsUntil = 0;
     if (late || !window.plyrPlayer?.fullscreen || window.plyrPlayer.fullscreen.active) return;
@@ -7397,7 +7438,7 @@ function scrayInstallControlsPolicy(player) {
                 if (player.timers) clearTimeout(player.timers.controls);
                 return true;
             }
-            if (show && hidden && !mpfsControlsPinned && !player.paused && !railUp && !scrayGestureInControls) return false;
+            if (show && hidden && !mpfsControlsPinned && (!player.paused || mpfsWaiting) && !railUp && !scrayGestureInControls) return false;
         }
         if (!show) {
             if (hidden) return plyrToggle(toggle);
@@ -9042,7 +9083,7 @@ let videoLoadHoldTimer = null;
 
 function scrayShowControlsNow() {
     // 15.218: MPFS with the controls put away by a tap - a new video loading doesn't bring them back.
-    if (!mpfsControlsPinned && scrayMpfsControlsMode() && !window.plyrPlayer?.paused) return;
+    if (!mpfsControlsPinned && scrayMpfsControlsMode() && (!window.plyrPlayer?.paused || mpfsWaiting)) return;
     document.querySelector('.plyr')?.classList.remove('plyr--hide-controls');
     try { window.plyrPlayer?.toggleControls?.(true); } catch (e) {}
 }
@@ -9794,6 +9835,7 @@ window.plyrPlayer.on('exitfullscreen', () => {
         return;
     }
     handleExitFullscreenCleanup();
+    scrayMpfsLeft();          // native 15.282: the preloads and any wait go with it
 });
 
 // Add flag to prevent rapid toggling
@@ -10232,6 +10274,13 @@ function setupDoubleTapHandler() {
      // Lifting two pinch fingers fires two touchends in quick succession.
      // Neither is a tap, and neither should feed the double/triple counters.
      if (window.scrayZoomBlocksGestures?.()) {
+         lastTap = 0;
+         tripleCount = 0;
+         return;
+     }
+     // native 15.282: nor is the end of an MPFS swipe. Two quick ones land well inside the double-tap window,
+     // and the second was taken for a double tap: it paused, jumped or left fullscreen, and the swipe was lost.
+     if (document.body.classList.contains('scray-mpfs-swiping')) {
          lastTap = 0;
          tripleCount = 0;
          return;
@@ -11428,7 +11477,7 @@ function beginFullscreenReload() {
             mask.style.zIndex = '2147483000';   // root stacking context, above the page
             // The overlay has to travel with it - see promoteLoadingOverlay.
             promoteLoadingOverlay();
-            // native 15.218: no "Loading…" card in the middle for MPFS swipes - it showed over the preview.
+            // native 15.218: no "Loading…" card in the middle for an MPFS reload (15.282: a swipe doesn't come here).
             document.body.classList.add('scray-no-loading-card');
         }
         host.appendChild(mask);
@@ -11439,8 +11488,6 @@ function beginFullscreenReload() {
 }
 
 function endFullscreenReload() {
-    // MPFS swipe (native 15.214): the new video slides in as the mask lifts.
-    try { if (!scrayMpfsHandoverIfPending()) scrayMpfsSlideInIfPending(); } catch (e) { scrayMpfsSlideClear(); }
     clearTimeout(fullscreenReloadSafetyTimer);
     fullscreenReloadSafetyTimer = null;
     window.fullscreenReloadActive = false;
@@ -12052,7 +12099,10 @@ if (flsPeekActive) setFlsPeek(false);
 // The token is what makes tapping X / > again during the wait work: every
 // request takes the next number, and any request that wakes up to find a
 // higher number has been superseded and quietly drops out.
-const previewDelayMs = scrayPlayPreviewDelayMs();
+// native 15.282: an MPFS swipe (opts.mpfs) has no hold - the next video is on screen already, or the
+// loading card is - and no reload mask: the source swap and MPFS going back on happen in one turn below.
+const mpfsSwipe = (opts && opts.mpfs && scrayIsMpfsNow()) ? opts.mpfs : null;
+const previewDelayMs = mpfsSwipe ? 0 : scrayPlayPreviewDelayMs();
 window.scrayPlayRequestToken = (window.scrayPlayRequestToken || 0) + 1;
 const playRequestToken = window.scrayPlayRequestToken;
 
@@ -12109,7 +12159,7 @@ const wasPlainFullscreenBeforeLoad = !manualRotationActive &&
 
 // ✅ Mask the exit/re-enter round trip so it isn't visible as a series of
 // steps - the screen holds still until the new video is up.
-if (wasForcedLandscapeBeforeLoad || wasPlainFullscreenBeforeLoad) {
+if ((wasForcedLandscapeBeforeLoad || wasPlainFullscreenBeforeLoad) && !mpfsSwipe) {
     window.beginFullscreenReload?.();
     if (wasPlainFullscreenBeforeLoad) window.scrayFsReloadPlain = true;
 }
@@ -12132,7 +12182,7 @@ console.log('Reset H< button - playing from non-history context');
 // Not in FLS: the player covers the page and the page is locked, so there's
 // nothing to bring into view - and a smooth scroll still running when you
 // swipe up to peek would carry the list away from where you played from.
-if (window.innerWidth <= 1024 && !manualRotationActive) {
+if (window.innerWidth <= 1024 && !manualRotationActive && !mpfsSwipe) {
 const container = document.getElementById("inlineVideoContainer");
 if (container) {
     // A smooth scroll is a ~400ms animation that carries on after the
@@ -12840,10 +12890,19 @@ if (isLandscape && isMobile && playerContainer) {
  window.plyrPlayer.once('error', removeLoadingClass);
 }
 
+// native 15.282: the preloaded <video> a swipe slid in, to become the player's (null: load it the usual way).
+const mpfsTaken = mpfsSwipe ? scrayMpfsPreTake(mpfsSwipe.slot, video) : null;
+// A newer play has started while this one was waiting: it has the player now. Without this the older one
+// carried on and put its own video over the newer one's - quick swipes ended on the wrong video, or stuck.
+const overtaken = () => scrayMyPlayGen !== window.scrayPlayGen;
+
 try {
-video = await refreshVideoBeforeUse(video);
+if (!mpfsTaken) video = await refreshVideoBeforeUse(video);     // a preload's link was fetched with it
+if (overtaken()) return;
 } catch (err) {
+ if (overtaken()) return;
  console.error("Failed to refresh video:", err);
+ if (window.fullscreenReloadActive) window.endFullscreenReload?.();   // not 5s of black before the message
 
 // ✅ Check if it's a 404 error (file not found)
 if (err.message?.includes('HTTP 404') || err.message?.includes('404')) {
@@ -12918,8 +12977,9 @@ if (unplayable) {
 // behind the playhead as well as ahead. null = play the usual way.
 window.scrayTwoWay?.stop();
 let scrayTwoWaySrc = null;
-if (video.source === 'hetzner' && window.scrayTwoWay) {
+if (video.source === 'hetzner' && window.scrayTwoWay && !mpfsTaken) {
     scrayTwoWaySrc = await window.scrayTwoWay.prepare(video);
+    if (overtaken()) return;
 }
 
 // Captured for scrayPrunePlyrListeners - the swap below replaces all three.
@@ -12928,8 +12988,12 @@ const scrayPrevPlyrParts = {
     wrapper: window.plyrPlayer.elements && window.plyrPlayer.elements.wrapper,
     controls: window.plyrPlayer.elements && window.plyrPlayer.elements.controls
 };
+const mpfsStill = mpfsTaken ? scrayMpfsStill(mpfsTaken) : null;
+const mpfsStay = !!mpfsSwipe && !!window.plyrPlayer.fullscreen?.active;
+const mpfsCtlOff = mpfsStay && document.body.classList.contains('scray-mpfs-ctl-off');
+mpfsSourceSwap = mpfsStay;
 try {
-window.plyrPlayer.source = {
+const scrayPlyrSource = {
     type: 'video',
     // Two-way: the plain URL goes second, so if the MediaSource can't open the
     // element falls through to it and plays the usual way.
@@ -12939,6 +13003,8 @@ window.plyrPlayer.source = {
     title: (window.scrayStashDisplayName && window.scrayStashDisplayName(video))
            || video.filename || ""
 };
+if (mpfsTaken) scrayPlyrSourceWith(mpfsTaken, scrayPlyrSource);
+else window.plyrPlayer.source = scrayPlyrSource;
 
 // Two-way buffer: hook the loader to the <video> Plyr just made, in this same
 // turn - before resource selection runs, so disableRemotePlayback is already
@@ -12988,6 +13054,18 @@ if (wasForcedLandscapeBeforeLoad && manualRotationActive) {
     applyManualRotationStyles();
 }
 
+// native 15.282: a swipe in MPFS stays in MPFS. Plyr's source swap drops the fullscreen class, so it goes
+// straight back on in this same turn - nothing is painted in between, so there is nothing to mask.
+if (mpfsStay) {
+    if (!window.plyrPlayer.fullscreen.active) window.plyrPlayer.fullscreen.enter();
+    mpfsSourceSwap = false;
+    applyFullscreenControlOffsets();
+    // Controls tapped away stay away: the class went with the rest of Plyr's.
+    if (mpfsCtlOff) window.plyrPlayer.elements.container.classList.add('plyr--hide-controls');
+    scrayMpfsStillBehind(mpfsStill);
+    document.body.classList.remove('scray-mpfs-swiping');
+}
+
 // Store orientation for fullscreen rotation
 window.currentVideoOrientation = video.orientation || 'L';
 
@@ -13006,7 +13084,27 @@ if (sessionVolume !== null) {
 }
 window.plyrPlayer.muted = sessionMuted;
 
-await window.plyrPlayer.play();
+if (mpfsTaken) {
+    window.scrayPendingStartAt = null;             // it was preloaded at its start point
+    const playing = window.plyrPlayer.play();
+    scrayMpfsReplayEvents(mpfsTaken);
+    // Not showing yet (its preload had only just begun, say): the loading card, until it is.
+    setTimeout(() => {
+        if (!overtaken() && !mpfsSwap && !mpfsWaiting && scrayIsMpfsNow() && window.plyrPlayer.media === mpfsTaken
+            && mpfsTaken.readyState < 3 && !mpfsTaken.error) scrayMpfsWaitBegin(video);
+    }, MPFS_WAIT_CARD_MS);
+    try { await playing; }
+    catch (err) {
+        // WebKit wouldn't start it with sound outside a tap: carry on muted rather than stop.
+        if (err.name !== 'NotAllowedError' || overtaken()) throw err;
+        const keepMuted = sessionMuted;
+        mpfsTaken.muted = true;
+        await mpfsTaken.play();
+        setTimeout(() => { sessionMuted = keepMuted; }, 100);
+    }
+} else {
+    await window.plyrPlayer.play();
+}
 
 // Set by any branch below that takes responsibility for lifting the reload
 // mask itself, so the fallback timer at the end doesn't lift it early.
@@ -13030,7 +13128,7 @@ if (wasForcedLandscapeBeforeLoad) {
         });
         window.plyrPlayer.fullscreen.enter();
     }
-} else if (wasPlainFullscreenBeforeLoad && !window.plyrPlayer.fullscreen?.active &&
+} else if (wasPlainFullscreenBeforeLoad && !mpfsSwipe && !window.plyrPlayer.fullscreen?.active &&
            !((window.scrayMpfsExitAskedAt || 0) > scrayPlayStartedAt)) {
     // ✅ MPFS was dropped by the browser on the source
     // change - go straight back in, no rotation involved. Small delay so
@@ -13050,6 +13148,7 @@ if (window.fullscreenReloadActive && scrayMyPlayGen === window.scrayPlayGen) {
     setTimeout(() => window.endFullscreenReload?.(), 350);
 }   
 } catch (playErr) {
+ mpfsSourceSwap = false;
  console.error("Playback failed:", playErr);
  // ✅ Never leave the reload mask up after a failed load.
  // (15.223: unless a newer play has taken over - this one was just cut short by it, and that one lifts the mask.)

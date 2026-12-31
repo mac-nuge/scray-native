@@ -32,6 +32,10 @@ import MobileVLCKit
 //                        locked, so this is the FLS-style 90° clockwise turn).
 //                        Always opens portrait (native 15.88) - it used to
 //                        turn itself for a wide video.
+//   * X button           (native 15.283) close and do what the web player's X
+//                        does: a random video from the list as filtered. An
+//                        mp4 plays in the web player, in the mode it was in;
+//                        another file for VLC asks before it opens.
 //   * ⏭ button           close and play the next video in the list
 //   * slider             seek
 //   * 🔈 + volume slider (native 15.100) under the seek bar. Always opens
@@ -39,7 +43,7 @@ import MobileVLCKit
 //                        level (remembered on this device) and unmutes too.
 //
 // The bridge call resolves when the player closes, with
-// { position, duration, watched, ended, next } - player.js turns `watched`
+// { position, duration, watched, ended, next, random } - player.js turns `watched`
 // into a view and time watched, the same thresholds the web player uses.
 // ============================================================================
 
@@ -130,6 +134,7 @@ final class ScrayVLCPlayerController: UIViewController, VLCMediaPlayerDelegate, 
     private let topBar = UIView()
     private let bottomBar = UIView()
     private let closeButton = UIButton(type: .system)
+    private let randomButton = UIButton(type: .system)
     private let nextButton = UIButton(type: .system)
     private let rotateButton = UIButton(type: .system)
     private let titleLabel = UILabel()
@@ -277,7 +282,7 @@ final class ScrayVLCPlayerController: UIViewController, VLCMediaPlayerDelegate, 
 
         let barColour = UIColor.black.withAlphaComponent(0.45)
 
-        // ---- Top bar: close · title · next · turn
+        // ---- Top bar: close · title · X · next · turn
         topBar.backgroundColor = barColour
         topBar.layer.cornerRadius = 12
         topBar.translatesAutoresizingMaskIntoConstraints = false
@@ -285,6 +290,15 @@ final class ScrayVLCPlayerController: UIViewController, VLCMediaPlayerDelegate, 
 
         symbolButton(closeButton, "xmark")
         closeButton.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
+        // The letter, as on the web player's bar - close is the ✕ at the other end.
+        randomButton.setTitle("X", for: .normal)
+        randomButton.titleLabel?.font = .systemFont(ofSize: 20, weight: .bold)
+        randomButton.tintColor = .white
+        randomButton.accessibilityLabel = "Random video"
+        randomButton.translatesAutoresizingMaskIntoConstraints = false
+        randomButton.widthAnchor.constraint(equalToConstant: 44).isActive = true
+        randomButton.heightAnchor.constraint(equalToConstant: 44).isActive = true
+        randomButton.addTarget(self, action: #selector(randomTapped), for: .touchUpInside)
         symbolButton(nextButton, "forward.end.fill")
         nextButton.addTarget(self, action: #selector(nextTapped), for: .touchUpInside)
         symbolButton(rotateButton, "rotate.right")
@@ -296,7 +310,7 @@ final class ScrayVLCPlayerController: UIViewController, VLCMediaPlayerDelegate, 
         titleLabel.lineBreakMode = .byTruncatingMiddle
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
 
-        let topStack = UIStackView(arrangedSubviews: [closeButton, titleLabel, nextButton, rotateButton])
+        let topStack = UIStackView(arrangedSubviews: [closeButton, titleLabel, randomButton, nextButton, rotateButton])
         topStack.axis = .horizontal
         topStack.alignment = .center
         topStack.spacing = 4
@@ -691,6 +705,7 @@ final class ScrayVLCPlayerController: UIViewController, VLCMediaPlayerDelegate, 
 
     @objc private func closeTapped() { finish(next: false) }
     @objc private func nextTapped() { finish(next: true) }
+    @objc private func randomTapped() { finish(next: false, random: true) }
 
     @objc private func rotateTapped() {
         setLandscape(!landscape, animated: true)
@@ -943,7 +958,7 @@ final class ScrayVLCPlayerController: UIViewController, VLCMediaPlayerDelegate, 
 
     // MARK: - Closing
 
-    func finish(next: Bool, completion: (() -> Void)? = nil) {
+    func finish(next: Bool, random: Bool = false, completion: (() -> Void)? = nil) {
         guard let cb = onClose else { completion?(); return }
         onClose = nil
         hideTimer?.invalidate()
@@ -955,7 +970,8 @@ final class ScrayVLCPlayerController: UIViewController, VLCMediaPlayerDelegate, 
             "duration": durationSec,
             "watched": watchedSec,
             "ended": ended,
-            "next": next
+            "next": next,
+            "random": random
         ]
         player.delegate = nil
         player.stop()

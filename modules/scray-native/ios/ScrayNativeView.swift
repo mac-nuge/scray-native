@@ -484,7 +484,7 @@ class ScrayNativeView: ExpoView, WKScriptMessageHandler, WKUIDelegate, WKNavigat
         // ---- VLC for the formats AVFoundation can't play (native 15.77) - see ScrayVLCPlayer.swift ----
         // { url } for OneDrive / Hetzner, or { localPath } for a file in the
         // linked video folder (VLC can't read scray-video://). Resolves when
-        // the player closes: { position, duration, watched, ended, next }.
+        // the player closes: { position, duration, watched, ended, next, random }.
         case "vlcPlay":
             #if canImport(MobileVLCKit)
             guard let d = payload as? [String: Any] else {

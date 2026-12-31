@@ -4,6 +4,19 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### browse 15.819 · picker 15.188 · native 15.284 — test: Tab between Accept buttons
+<!-- 2026-12-31T19:47Z -->
+- **Asked:** wherever the Stash modal is, Tab should go through each result's Accept & submit, to accept quickly.
+- **Now:** with results showing, **Tab** goes to the next result's Accept & submit, **Shift+Tab** to the one before, round at the ends. The result it's on is outlined and scrolled into view. From the search box, Tab goes straight to the first.
+- **Enter, then Enter again** accepts. The second press stays, as with the mouse: it writes to StashDB, a public database, and can't be undone from here. Holding Enter down never counts as both.
+- **After accepting,** with several files open, Tab goes on to the next file's results. If StashDB refuses, you're left on the same button.
+- **Where:** in browse, the Stash search in Explorer and the player (one file, several, and a file's results in the bulk check), Migrate's own search, and a performer's or studio's scenes opened from a file. In Picker and Native, the Stash modal, its profiles and Stash hunt. On a phone it needs a keyboard.
+- **Left alone:** Tab does what it did where there's nothing to accept, in Take studio/performers, in the details form, and in the Stash panel's box. The Stash review page isn't changed: its Accept asks with a pop-up.
+- **Why it needed more than Tab:** the first Enter redraws the card, which dropped the keyboard's place. It's now put back on the same button.
+- **Tested:** the real pages in Chrome with made-up results: Explorer, Migrate, a profile over the search, the bulk check, and the apps' modal (Native's page; Picker's file is the same there). Not run: the player page, or live StashDB.
+- **Note:** web only, no IPA build needed.
+- **Files:** browse `scray-page-kit.js`, `scray-stash-search.js`, `scray-stash-profiles.js`, `migrate.html`, `explorer.html`; picker / native `scray-stash-nav.js`; picker `scray-shortcuts-help.js`; the version files and `scray-changelog.md` in each.
+
 ### native 15.283 — test: ask before VLC, X in VLC
 <!-- 2026-12-31T18:55Z -->
 - **Asked:** (1) instead of VLC launching by itself, ask first, with the name of the file; (2) an X beside > in VLC that plays another random video of any format, as the normal X does. An mp4 resumes in the last mode (MPB, MPFS or FLS); another file for VLC asks again.

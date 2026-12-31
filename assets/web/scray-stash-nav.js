@@ -2594,6 +2594,7 @@ mark.ssn-hl.ssn-hl-s { background: #ffb3d6; }
       clearTimeout(btn._ssnT);
       const card = btn.closest('.ssn-card');
       const errEl = card && card.querySelector('.ssn-cerr');
+      const byKey = document.activeElement === btn;      // disabled drops the keyboard's place; a refusal gives it back
       busyAccept = true;
       btn.classList.remove('armed');
       btn.textContent = 'Submitting…';
@@ -2612,6 +2613,7 @@ mark.ssn-hl.ssn-hl-s { background: #ffb3d6; }
         if (card) card.classList.remove('ssn-busy');
         host.querySelectorAll('.ssn-accept').forEach(b => { b.disabled = false; });
         btn.innerHTML = 'Accept &amp; submit';
+        if (byKey) btn.focus({ preventScroll: true });
         if (errEl) errEl.textContent = 'Could not submit: ' + (err && err.message || err);
       }
     }
@@ -3540,4 +3542,69 @@ body.fullscreen-active #ssnPvBar { display: none; }
     wordTap: wordTapOn };
   window.scrayPerformerChoice = performerChoice;
   window.scrayPerformerPick = performerPick;
+})();
+
+// ---- Tab through the Accept & submit buttons (picker 15.188 / native 15.284) ----
+// With results in the Stash modal, Tab goes to the next one's Accept & submit
+// and Shift+Tab to the one before, round at the ends. Enter arms it, Enter
+// again submits, as two taps do. Tab is left alone where there is nothing to
+// accept. (The same as scray-browse's scray-page-kit.js.) A keyboard only.
+(function () {
+  'use strict';
+  if (window.scrayAcceptTab) return;
+  const BTN = '#stashModal .ssn-accept', CARD = '.ssn-card';
+  const css = document.createElement('style');
+  css.textContent = '.ssn-accept:focus-visible{outline:3px solid #0b5ed7!important;outline-offset:2px}.ssn-card:has(.ssn-accept:focus-visible){border-color:#0b5ed7!important;box-shadow:0 0 0 1px #0b5ed7}';
+  (document.head || document.documentElement).appendChild(css);
+
+  const seen = el => el.getClientRects().length > 0;
+  const layerOf = el => { for (let n = el; n && n !== document.body; n = n.parentElement) if (getComputedStyle(n).position === 'fixed') return n; return null; };
+  /** On top: nothing over the middle of its box (a rename dialog, the menu of details to take). */
+  const onTop = layer => {
+    const r = (layer.querySelector('.dlg, [role=dialog], .basket-json-modal-content') || layer).getBoundingClientRect();
+    const at = document.elementFromPoint(Math.min(innerWidth - 1, Math.max(0, r.left + r.width / 2)), Math.min(innerHeight - 1, Math.max(0, r.top + r.height / 2)));
+    return !!at && layer.contains(at);
+  };
+  /** The Accept buttons of the Stash window on top, in the order shown. */
+  function buttons() {
+    const by = new Map();
+    document.querySelectorAll(BTN).forEach(b => {
+      if (b.disabled || !seen(b)) return;
+      const l = layerOf(b);
+      if (l) { if (!by.has(l)) by.set(l, []); by.get(l).push(b); }
+    });
+    for (const [l, list] of by) if (onTop(l)) return { layer: l, list };
+    return null;
+  }
+  let lastBlock = null;            // the file last accepted in, so Tab goes on to the next one's results
+  function go(b) {
+    lastBlock = b.closest('.scanBlock, .bkItem');
+    b.focus({ preventScroll: true });
+    const card = b.closest(CARD), fits = card && card.getBoundingClientRect().height < innerHeight * 0.6;
+    (fits ? card : b).scrollIntoView({ block: 'nearest' });
+  }
+
+  document.addEventListener('keydown', e => {
+    const t = e.target;
+    // Enter held down must not be both presses: accepting can't be undone from here.
+    if ((e.key === 'Enter' || e.key === ' ') && e.repeat && t.matches && t.matches(BTN)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+    if (e.key !== 'Tab' || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    if (t.closest && t.closest('input.ssn-studio-find')) return;      // its own Tab
+    const g = buttons();
+    if (!g) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    const L = g.list, back = e.shiftKey;
+    const from = g.layer.contains(t) && t !== g.layer ? t : lastBlock && g.layer.contains(lastBlock) ? lastBlock : null;
+    let i = L.indexOf(from);
+    if (i >= 0) return go(L[(i + (back ? L.length - 1 : 1)) % L.length]);
+    // From anywhere else in the window (its search box, say): the next one on from there.
+    if (from) {
+      const want = back ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING;
+      const near = L.filter(b => from.compareDocumentPosition(b) & want);
+      if (near.length) return go(back ? near[near.length - 1] : near[0]);
+    }
+    go(back ? L[L.length - 1] : L[0]);
+  }, true);
+
+  window.scrayAcceptTab = { buttons, go };
 })();

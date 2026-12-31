@@ -8704,8 +8704,9 @@ background: #000 !important;
 
 /* native 15.218: no "Loading…" card in the middle of MPFS (the TikTok-style mode) - it sat over the
    preloaded preview a swipe slides in. Also while an MPFS swipe's reload has the page between states.
-   Outranks body.scray-video-loading's display:block. */
-body.portrait-fullscreen:not(.manual-rotate-landscape) #plyr-loading-overlay,
+   Outranks body.scray-video-loading's display:block.
+   native 15.282: except .scray-mpfs-wait - swiped to a video that isn't ready, so there is no preview. */
+body.portrait-fullscreen:not(.manual-rotate-landscape):not(.scray-mpfs-wait) #plyr-loading-overlay,
 body.scray-no-loading-card #plyr-loading-overlay {
 display: none !important;
 }

@@ -934,9 +934,8 @@
   }
 
   /**
-   * Delete a streamed Hetzner file: delete_file deletes its copies (the box
-   * has no recycle bin; a OneDrive copy under the same key goes to the
-   * Recycle bin) and tombstones the catalogue row - the same action Native's
+   * Delete a streamed Hetzner file: delete_file deletes its copies (to the
+   * box trash; a OneDrive copy under the same key goes to its Recycle bin) and tombstones the catalogue row - the same action Native's
    * "delete everywhere" uses. Then the row leaves this library.
    */
   async function deleteRow(v) {

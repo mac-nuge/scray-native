@@ -1095,7 +1095,7 @@ async function showDeleteModal(video, opts) {
            ${(video.driveId === "local" || (video.accountKey || "").startsWith("local::"))
                ? '<p class="file-operation-warning">This permanently deletes the file from your device. There is no recycle bin.</p>'
                : hzRow
-               ? '<p class="file-operation-warning">This permanently deletes the file from the Hetzner Storage Box and takes it out of the catalogue. The box has no recycle bin.'
+               ? '<p class="file-operation-warning">This takes the file out of the library. Its Hetzner copy goes to the box trash, and can be put back for 30 days from the Deleted page.'
                  + (video.inOneDrive ? ' Its OneDrive copy goes to the OneDrive Recycle bin.' : '') + '</p>'
                : '<p class="file-operation-warning">This will move the file to the OneDrive Recycle bin</p>'}
            <p class="file-operation-path">${video.path || ''}</p>
@@ -1105,7 +1105,7 @@ async function showDeleteModal(video, opts) {
                <label for="deleteEverywhereWord">Also delete from OneDrive and Hetzner? Type <b>delete</b> to allow it.</label>
                <input type="text" id="deleteEverywhereWord" class="scray-delete-everywhere-word"
                       placeholder="delete" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
-               <span class="scray-delete-everywhere-note">Every OneDrive copy goes to the Recycle bin, every Hetzner copy (including a linked Hetzner copy of the same file) is deleted for good, and the file leaves the catalogue. Needs a connection. Leave this empty to delete the phone copy only.</span>
+               <span class="scray-delete-everywhere-note">Every OneDrive copy goes to the Recycle bin, every Hetzner copy (including a linked Hetzner copy of the same file) goes to the box trash for 30 days, and the file leaves the catalogue. Needs a connection. Leave this empty to delete the phone copy only.</span>
            </div>` : ''}
            <div class="file-operation-buttons">
                <button id="confirmDeleteBtn" class="modal-btn modal-btn-danger">Delete</button>
@@ -1358,6 +1358,51 @@ async function renameLocalFile(video, newName) {
    refreshAllLists();
 }
 
+/**
+* A phone copy deleted, noted for the server's Deleted page (native 15.289, browse 15.821's deleted_note): the phone
+* has no bin, so this is the only record of what it was. Kept here until it's sent, so a delete made offline is sent
+* later, and sent a few seconds after the last one, so a bulk delete is one request.
+*/
+const SCRAY_PHONE_DEL_KEY = 'scray_phone_deletes_v1';
+const SCRAY_PHONE_DEL_WAIT_MS = 5000;
+let scrayPhoneDelTimer = 0, scrayPhoneDelBusy = false;
+function scrayPhoneDelRead() {
+   try { const a = JSON.parse(localStorage.getItem(SCRAY_PHONE_DEL_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch { return []; }
+}
+function scrayPhoneDelWrite(a) {
+   try { a.length ? localStorage.setItem(SCRAY_PHONE_DEL_KEY, JSON.stringify(a.slice(-500))) : localStorage.removeItem(SCRAY_PHONE_DEL_KEY); } catch {}
+}
+function scrayNotePhoneDelete(video) {
+   try {
+       const rel = String(video.oneDriveId || '');
+       const name = video.filename || rel.split('/').pop();
+       const at = new Date().toISOString();
+       scrayPhoneDelWrite(scrayPhoneDelRead().concat({
+           uid: `${window.SCRAY_SYNC?.DEVICE_ID || 'native'}|${at}|${rel}`.slice(0, 80), filename: name, at,
+           path: rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '', size: Number(video.sizeBytes) || null,
+           video_key: video.videoKey || (window.scrayVideoKey ? window.scrayVideoKey(name) : name)
+       }));
+       scrayPhoneDelSoon();
+   } catch (e) { console.warn('[delete log]', e); }
+}
+function scrayPhoneDelSoon(ms) {
+   clearTimeout(scrayPhoneDelTimer);
+   scrayPhoneDelTimer = setTimeout(scrayPhoneDelSend, ms || SCRAY_PHONE_DEL_WAIT_MS);
+}
+async function scrayPhoneDelSend() {
+   const files = scrayPhoneDelRead();
+   if (!files.length || scrayPhoneDelBusy || navigator.onLine === false || typeof window.scrayApiCall !== 'function') return;
+   scrayPhoneDelBusy = true;
+   try {
+       await window.scrayApiCall('deleted_note', { method: 'POST', body: { device: window.SCRAY_SYNC?.DEVICE_ID || 'native', files } });
+       const sent = new Set(files.map(f => f.uid));
+       scrayPhoneDelWrite(scrayPhoneDelRead().filter(f => !sent.has(f.uid)));
+   } catch (e) { console.warn('[delete log] not sent, kept for later:', e?.message || e); }   // the next delete, launch or reconnection sends it
+   finally { scrayPhoneDelBusy = false; }
+}
+window.addEventListener('online', () => scrayPhoneDelSoon());
+setTimeout(() => { if (scrayPhoneDelRead().length) scrayPhoneDelSend(); }, 20000);
+
 async function deleteLocalFile(video) {
    const relPath = video.oneDriveId;
    if (!relPath) throw new Error("Missing file path - cannot delete");
@@ -1378,6 +1423,7 @@ async function deleteLocalFile(video) {
    removeVideoFromMemory(relPath);
 
    console.log(`Local delete: ${relPath}`);
+   scrayNotePhoneDelete(video);
    if (typeof window.scrayInvalidateFreeSpace === "function") {
        window.scrayInvalidateFreeSpace();
    }
@@ -6104,14 +6150,19 @@ async function showBulkDeleteModal(videos, opts = {}) {
    // half is unrecoverable rather than pick one message and hope.
    const localCount = targets.filter(v => isLocalVideo(v)).length;
    const cloudCount = targets.length - localCount;
+   // native 15.289: where each kind really goes, and how many phone files the library has no copy of.
+   const boxCount = targets.filter(v => !isLocalVideo(v) && typeof window.scrayIsHetznerVideo === 'function' && window.scrayIsHetznerVideo(v)).length;
+   const loneCount = targets.filter(v => isLocalVideo(v) && v.inCatalogue !== true).length;
+   const phoneText = `${localCount} phone file${localCount === 1 ? '' : 's'} will be deleted from this device for good (no recycle bin)` +
+       (loneCount ? `. ${loneCount === localCount ? (localCount === 1 ? "It isn't" : "None of them are") : loneCount + (loneCount === 1 ? " of them isn't" : " of them aren't")} in the library.` : cloudCount ? '.' : `. The library cop${localCount === 1 ? 'y stays' : 'ies stay'}.`);
+   const cloudText = (who) => `${who} will go to ${boxCount === cloudCount ? 'the box trash, for 30 days' : boxCount ? 'the box trash (Hetzner, for 30 days) or the OneDrive Recycle bin' : 'the OneDrive Recycle bin'}.`;
    let warningText;
    if (localCount && cloudCount) {
-       warningText = `${localCount} local file${localCount === 1 ? '' : 's'} will be permanently deleted from this device (no recycle bin). ` +
-                     `${cloudCount} OneDrive file${cloudCount === 1 ? '' : 's'} will move to the OneDrive Recycle bin.`;
+       warningText = phoneText + ' ' + cloudText(`${cloudCount} library file${cloudCount === 1 ? '' : 's'}`);
    } else if (localCount) {
-       warningText = 'This permanently deletes these files from your device. There is no recycle bin.';
+       warningText = phoneText;
    } else {
-       warningText = 'This will move these files to the OneDrive Recycle bin';
+       warningText = cloudText(cloudCount === 1 ? 'This library file' : 'These library files');
    }
 
    const modal = document.createElement('div');

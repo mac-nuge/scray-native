@@ -4,6 +4,21 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### browse 15.821 · picker 15.191 · native 15.289 — test: Deleted page, box trash everywhere
+<!-- 2027-01-01T19:42Z -->
+- **Asked:** after Select all took the basket with it (native 15.288): a page listing what has been deleted, every delete of a box file to go to the box trash, and the trash to empty itself after 30 days.
+- **Box trash everywhere.** Only a phone's delete used it. Picker's, Explorer's, Migrate's, a duplicate merge's and the converter's *delete the original* were for good. All now go through one function (`scrayBoxTrashPut`), and a box file is only ever deleted for good by emptying the trash. The delete boxes in all three say where things go.
+- **30 days,** then it goes for good. Checked as the gateway asks for work, every 6 hours, so there is no cron and no page to keep open. What was already in the trash counts from 1 January 2027, not its own date, so nothing goes before 31 January. `SCRAY_BOX_TRASH_DAYS` in `api.php`.
+- **Deleted page** (`deleted.html`, in the ☰ menu; Explorer's 🗑 button opens it and its old dialog is gone). One line per copy deleted: name, folder, size, where from, by what, and where it is now. Filters, search, tick many, put back, delete for good (two presses), copy a name.
+- **Put back no longer needs a rescan.** The copy's own record is kept with it, so the file returns with its score, views, bookmarks and fingerprint. Files trashed before this go back from the library's old row; one it doesn't recognise still needs ↻ Rescan box, and the page says so. It never overwrites a file that has taken the name.
+- **The log** is a new table, `delete_log`, filled once from `sync_log` and the trash when first used. Before this there was no record of deletes of a phone's own copy, or of one OneDrive copy of several; those start now. Old box deletes that weren't in the trash show as gone for good.
+- **Phone copies:** Native notes each one it deletes, in one request a few seconds after the last, kept until sent if offline. Its bulk delete box also says how many of the phone files aren't in the library, as those can't be got back.
+- **Space:** deleted box files take up room until the trash empties, converted originals most of all. Emptying it by hand frees it at once.
+- **Requests kept low,** as Hostinger restricted the site on 1 January for too many: the page makes one request to open and has no timer, putting many back is one request per 50, and no rescan is needed after.
+- **Tested:** the real `api.php` on a made-up library with a stand-in box: each way of deleting, both kinds of copy, putting back, a name taken meanwhile, expiry, emptying. The page in Chrome at desktop and phone width; the apps' delete boxes and Native's notes with made-up files. Not on the real library or a phone.
+- **Note:** web only, no IPA build needed.
+- **Files:** browse `api.php`, `deleted.html` (new), `explorer.html`, `migrate.html`, `converter.html`, `scene-index.php`, `twofactor.php`, `scray-nav.js`; native `file-operations.js`, `scray-hetzner.js`; picker `file-operations.js`; all three `scray-convert.js`, `scray-convert-bulk.js`, the version file and `scray-changelog.md`.
+
 ### picker 15.190 · native 15.288 — test: Select all leaves the basket alone
 <!-- 2027-01-01T19:08Z -->
 - **Reported:** in Native, a tag filter, Bulk, Select all and Delete also deleted a run of files that weren't in the list.

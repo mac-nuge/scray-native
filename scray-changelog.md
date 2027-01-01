@@ -4,6 +4,19 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### picker 15.192 · native 15.290 — test: search button tap menu, add to or replace search
+<!-- 2027-01-01T21:34Z -->
+- **Asked:** with a search term active, tapping the corner 🔍 should open the clear menu that holding it does, with two pink choices added: **Add to search** (opens the search, cursor at the end) and **Replace search** (opens it with the term highlighted). Holding keeps its own menu. **Clear tags only** in blue.
+- **Tap with a term:** Add to search and Replace search, then Clear all, tags only and search only below them. The pink is the search pill's.
+- **Tap with no term** opens the search as before, tags picked or not.
+- **Hold** is unchanged, the same three choices, apart from the blue (the include tags' blue), which is in both menus.
+- **In FLS** the tap opens the menu over the player. Choosing Add or Replace then slides the player up to search, and Enter puts it back, as the tap did on its own.
+- **Also:** the menu scrolls if the screen is too short for five.
+- **Tested:** both apps' real pages in headless Chrome with an empty library, as a phone upright and sideways and as a computer: every choice but Clear all and Clear tags only (looks only), typing after Add and after Replace, the hold, and FLS with the slide stood in for. Not run on the phone.
+- **Watch for:** in Greyscale the menu is grey like the rest of the page.
+- **Note:** web-only, no IPA build needed.
+- **Files:** `ui.js`, `VERSION`, `scray-changelog.md` in both (native under `assets/web/`).
+
 ### browse 15.821 · picker 15.191 · native 15.289 — test: Deleted page, box trash everywhere
 <!-- 2027-01-01T19:42Z -->
 - **Asked:** after Select all took the basket with it (native 15.288): a page listing what has been deleted, every delete of a box file to go to the box trash, and the trash to empty itself after 30 days.

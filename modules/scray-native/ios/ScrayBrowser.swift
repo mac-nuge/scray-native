@@ -623,9 +623,9 @@ final class ScrayBrowserViewController: UIViewController,
         webContainer.translatesAutoresizingMaskIntoConstraints = false
 
         // ✕ closes the tab on screen (native 15.181; it closed the browser
-        // before - ‹N does that now). Last in the strip (native 14.50), so the
-        // whole row sits under the right thumb. Its own tint, so it does not
-        // read as just another arrow.
+        // before - ‹N does that now). First in the strip, and ‹N last, since
+        // native 15.291 (the other way round from 14.50). Its own tint, so it
+        // does not read as just another arrow.
         closeButton.setImage(UIImage(systemName: "xmark", withConfiguration: Self.toolbarSymbol), for: .normal)
         closeButton.addTarget(self, action: #selector(closeTabTapped), for: .touchUpInside)
         closeButton.tintColor = .secondaryLabel

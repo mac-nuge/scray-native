@@ -96,12 +96,12 @@ struct ScrayBrowserLayout: Equatable {
     var lists: [[ScrayBrowserControl]]
 
     // ⚙️ The layout with nothing saved (native 15.202): downloads up by the
-    // address; ⋯ along the bottom between + and Tabs, with everything else,
-    // ✕ last; Home a line in the ⋯ menu. (15.8 had home, downloads and ⋯ at
-    // the top.)
+    // address; ⋯ along the bottom between + and Tabs, with everything else;
+    // Home a line in the ⋯ menu. (15.8 had home, downloads and ⋯ at the top.)
+    // ✕ first and ‹N last since native 15.291; they were the other way round.
     static let DEFAULT = ScrayBrowserLayout(lists: [
         [.downloads],
-        [.picker, .back, .forward, .lastTab, .reload, .newTab, .more, .tabs, .close],
+        [.close, .back, .forward, .lastTab, .reload, .newTab, .more, .tabs, .picker],
         [.home],
         []
     ])
@@ -109,6 +109,8 @@ struct ScrayBrowserLayout: Equatable {
     private static let storeKey = "scray.browser.controls.v1"
     /// Set once the 15.202 move has been made on a saved layout (see load).
     private static let moved15202Key = "scray.browser.controls.moved15202"
+    /// Set once ‹N and ✕ have been swapped on a saved layout (see load).
+    private static let swapped15291Key = "scray.browser.controls.swapped15291"
 
     func controls(in place: ScrayBrowserPlace) -> [ScrayBrowserControl] { lists[place.rawValue] }
 
@@ -122,6 +124,7 @@ struct ScrayBrowserLayout: Equatable {
     static func load() -> ScrayBrowserLayout {
         guard let saved = UserDefaults.standard.dictionary(forKey: storeKey) as? [String: [String]] else {
             UserDefaults.standard.set(true, forKey: moved15202Key)   // DEFAULT already has it
+            UserDefaults.standard.set(true, forKey: swapped15291Key)
             return DEFAULT
         }
         var seen = Set<ScrayBrowserControl>()
@@ -153,7 +156,27 @@ struct ScrayBrowserLayout: Equatable {
             layout.save()
             UserDefaults.standard.set(true, forKey: moved15202Key)
         }
+        // native 15.291, once: ‹N and ✕ trade places, wherever a saved layout
+        // has them. Left alone if ✕ already comes first (swapped by hand in the
+        // editor before this build), or if it's hidden, where ‹N can't go.
+        if !UserDefaults.standard.bool(forKey: swapped15291Key) {
+            if layout.swapPickerAndClose() { layout.save() }
+            UserDefaults.standard.set(true, forKey: swapped15291Key)
+        }
         return layout
+    }
+
+    /// Puts ‹N where ✕ is and ✕ where ‹N is. False if nothing was changed.
+    private mutating func swapPickerAndClose() -> Bool {
+        guard let n = place(of: .picker), let x = place(of: .close),
+              ScrayBrowserControl.picker.allowed(in: x),
+              ScrayBrowserControl.close.allowed(in: n),
+              let ni = lists[n.rawValue].firstIndex(of: .picker),
+              let xi = lists[x.rawValue].firstIndex(of: .close) else { return false }
+        if x.rawValue < n.rawValue || (x == n && xi < ni) { return false }
+        lists[n.rawValue][ni] = .close
+        lists[x.rawValue][xi] = .picker
+        return true
     }
 
     func save() {
@@ -227,7 +250,7 @@ final class ScrayBrowserControlsViewController: UITableViewController {
                         ? "Nothing here - the bottom bar goes, and the page gets the room."
                         : "About ten fit across a phone."
         case .menu:   return "Each is one of the first lines in the ⋯ menu, nearest the ⋯ button. ⋯ itself always stays a button."
-        case .hidden: return "Not shown anywhere. ✕ can't be hidden - it's the way out."
+        case .hidden: return "Not shown anywhere. ‹N can't be hidden - it's the way out."
         case .none:   return nil
         }
     }
@@ -251,7 +274,7 @@ final class ScrayBrowserControlsViewController: UITableViewController {
     override func tableView(_ tableView: UITableView,
                             shouldIndentWhileEditingRowAt indexPath: IndexPath) -> Bool { false }
 
-    /// ⋯ and ✕ bounce back from a place they can't go (see the rules at the top).
+    /// ⋯ and ‹N bounce back from a place they can't go (see the rules at the top).
     override func tableView(_ tableView: UITableView,
                             targetIndexPathForMoveFromRowAt source: IndexPath,
                             toProposedIndexPath proposed: IndexPath) -> IndexPath {

@@ -4,6 +4,16 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### native 15.291 — test: browser back to Native and close tab swapped
+<!-- 2027-01-01T21:54Z -->
+- **Asked:** in the in-app browser, swap the positions of ‹N (back to Native) and ✕ (close tab).
+- **Now:** along the bottom it's ✕ ‹ › last tab ↻ + ⋯ tabs ‹N. What each does is unchanged.
+- **If the buttons have been rearranged** in ⋯ > Browser Controls, the two trade places once, wherever they are, and everything else stays put. They are left alone if ✕ is already ahead of ‹N (swapped by hand before this build) or hidden, as ‹N can't be.
+- **Also:** the note under Hidden on that screen said ✕ can't be hidden; it's ‹N that can't, since 15.181.
+- **Tested:** the swap's rules worked through outside the app, on the default layout and rearranged ones. Swift not compiled here.
+- **Needs a new IPA build** (Swift).
+- **Files:** `modules/scray-native/ios/ScrayBrowserControls.swift`, `ScrayBrowser.swift` (a comment), `assets/web/VERSION`, `scray-changelog.md`.
+
 ### picker 15.192 · native 15.290 — test: search button tap menu, add to or replace search
 <!-- 2027-01-01T21:34Z -->
 - **Asked:** with a search term active, tapping the corner 🔍 should open the clear menu that holding it does, with two pink choices added: **Add to search** (opens the search, cursor at the end) and **Replace search** (opens it with the term highlighted). Holding keeps its own menu. **Clear tags only** in blue.

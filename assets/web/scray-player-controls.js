@@ -77,7 +77,7 @@ browser and the native app keep their own layouts.
   // haven't saved is never styled by this file.)
   const HIDDEN_BY_DEFAULT = {
     MPB:  ['random', 'randomBm', 'history', 'bookmark'],
-    MPFS: ['random', 'randomBm', 'history', 'bookmark'],
+    MPFS: ['rotate', 'random', 'randomBm', 'bookmark'],
     FLS:  ['rotate', 'bookmark']
   };
 
@@ -121,6 +121,28 @@ browser and the native app keep their own layouts.
     MODES.forEach(m => { if (raw && Array.isArray(raw[m])) out[m] = normalise(m, raw[m]); });
     return out;
   }
+
+  // native 15.286: H< took the rotate button's place in the built-in MPFS bar. Once per device, the same swap in an MPFS
+  // layout saved before that, which would otherwise hide the change. Anything set in Settings afterwards is kept.
+  const MPFS_H_KEY = 'scray_player_controls_mpfs_h';
+  function swapRotateForHistoryOnce() {
+    try {
+      if (localStorage.getItem(MPFS_H_KEY)) return;
+      const raw = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+      if (raw && Array.isArray(raw.MPFS)) {
+        const list = normalise('MPFS', raw.MPFS);
+        const r = list.findIndex(x => x.k === 'rotate'), h = list.findIndex(x => x.k === 'history');
+        if (list[r].s === 'bar' && list[h].s !== 'bar') {
+          list[r] = { k: 'history', s: 'bar' };
+          list[h] = { k: 'rotate', s: 'hide' };
+          raw.MPFS = list;
+          localStorage.setItem(STORE_KEY, JSON.stringify(raw));
+        }
+      }
+      localStorage.setItem(MPFS_H_KEY, '1');
+    } catch (e) { console.warn('[player controls] MPFS H< swap:', e); }
+  }
+  swapRotateForHistoryOnce();
 
   const sameLayout = (a, b) => a.length === b.length && a.every((x, i) => x.k === b[i].k && x.s === b[i].s);
 

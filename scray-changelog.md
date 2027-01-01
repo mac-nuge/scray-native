@@ -4,6 +4,17 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### picker 15.189 · native 15.286 — test: H< replaces rotate in MPFS
+<!-- 2027-01-01T18:30Z -->
+- **Asked:** in MPFS, put the H< button back on the video controls in place of the rotate button, which isn't needed.
+- **Now:** the MPFS bar has H< exactly where ↻ was, and the same width, so nothing else on the bar moves. It does what it does in FLS. MPB keeps ↻, and FLS is unchanged.
+- **Getting to FLS from MPFS:** the tap zone on the picture still does it for landscape videos. For portrait ones, go through MPB, or put ↻ back in Settings > Player controls.
+- **Settings > Player controls:** the built-in MPFS layout there matches. If you had already saved your own MPFS layout, which would have hidden this change, the same swap is made in it once per device. Anything set there afterwards is kept.
+- **Seen, not changed:** pressing H< plays each video twice before going further back: the first press restarts the current video, as it is the newest in History, and each older one played moves the list down by one. It did this in FLS already.
+- **Tested:** Native's real page in Chrome at phone size: MPB, MPFS and FLS on the built-in layout and on two saved ones, and H< pressed in MPFS, which stays in MPFS. Picker has the same edits but wasn't run. Not tried on a phone.
+- **Note:** web only, no IPA build needed.
+- **Files:** `style.css`, `scray-player-controls.js`, `player.js` (a comment), the version file and `scray-changelog.md` in each.
+
 ### native 15.285 — test: Delete keeps MPFS and FLS
 <!-- 2027-01-01T15:02Z -->
 - **Reported:** deleting the playing file plays the next one, which is fine, but always drops out of the mode it was in (FLS and MPFS). **Asked:** stay in the mode, preferably without leaving it and coming back.

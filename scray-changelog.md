@@ -4,6 +4,20 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### native 15.287 — test: Swipe down for the last video
+<!-- 2027-01-01T18:54Z -->
+- **Asked:** in MPFS, swipe down brings back the last video as smoothly as swiping up brings the next. Except down the far left quarter of the screen, which still leaves MPFS.
+- **Now:** the last video rides in from above with the finger, already playing, with its title and controls, and nothing restarts. It is kept preloaded alongside the next three. If it isn't ready, the usual loading card shows, then it plays.
+- **The left quarter:** a swipe down that starts there closes MPFS as before. A swipe up there is still the next video. `MPFS_EXIT_STRIP` in `player.js` sets the width.
+- **Which video is the last one:** the one played before this, however it was started: a swipe, a row in the list, X, >, H< or a bookmark. Keep swiping down to go further back, up to 50. Swiping up then returns along the same ones before carrying on to new ones. The same in random and in order.
+  - It starts from the beginning, or from its bookmark if it was played from one.
+  - Nothing played before it: in order goes to the one above it in the list; in random the picture springs back with *Nothing before this one*.
+  - The trail starts afresh when the app is closed or reloaded. A deleted file drops out of it.
+  - A file for VLC asks first, as on a swipe up. Turned down, the next swipe down steps past it.
+- **Tested:** Native's real page in Chrome at phone size: in order, random, after jumping about the list, the strip (just inside and just outside it), short drags, a slow connection, eight fast swipes each way, a deleted file and a wmv. The swipe up, VLC prompt and delete tests again. Not tried on a phone.
+- **Note:** web only, no IPA build needed. Picker unchanged: it has no swipe up for the next video either, so down still leaves MPFS there.
+- **Files:** `assets/web/player.js`, `file-operations.js`, `VERSION`, `scray-changelog.md`.
+
 ### picker 15.189 · native 15.286 — test: H< replaces rotate in MPFS
 <!-- 2027-01-01T18:30Z -->
 - **Asked:** in MPFS, put the H< button back on the video controls in place of the rotate button, which isn't needed.

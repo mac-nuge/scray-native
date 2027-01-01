@@ -1645,6 +1645,7 @@ async function deleteVideoFromDB(oneDriveId, opts = {}) {
    const store = tx.objectStore(STORE_NAME);
    store.delete(oneDriveId);
    await new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
+   try { window.scrayTrailForget?.(oneDriveId); } catch (e) { /* only MPFS's swipe down */ }   // native 15.287
 
    // localOnly = "forget this file here", not "this video is gone".
    if (opts.localOnly || opts.fromSync) return;

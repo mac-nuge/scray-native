@@ -10508,8 +10508,8 @@ if (false) {
             //  - Landscape video: across to FLS, which is the whole reason
             //    the rotate path exists on a portrait-locked phone.
             //  - Portrait video: back out. Rotating a portrait frame into a
-            //    landscape box only letterboxes it; the ↻ control button is
-            //    still there if that is what you actually want.
+            //    landscape box only letterboxes it; ↻ can go back on the MPFS bar
+            //    (Settings > Player controls) if that is what you want.
             const isPortraitVideo = window.currentVideoOrientation === 'P';
 
             if (!isPortraitVideo && typeof window.toggleManualRotation === 'function') {

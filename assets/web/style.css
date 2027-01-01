@@ -3333,8 +3333,16 @@ background: rgba(255, 255, 255, 0.3) !important;
    remaining controls so the play button isn't pushed out */
 @media (max-width: 768px) and (orientation: portrait) {
 body:not(.manual-rotate-landscape) .plyr-random-video,
-body:not(.manual-rotate-landscape) .plyr-history-sequence {
+body:not(.manual-rotate-landscape):not(.portrait-fullscreen) .plyr-history-sequence {
     display: none !important;
+}
+
+/* native 15.286: in MPFS, H< has the rotate button's place. Everything between the two in the bar is hidden there. */
+body.portrait-fullscreen:not(.manual-rotate-landscape) .plyr-manual-rotate {
+    display: none !important;
+}
+body.portrait-fullscreen:not(.manual-rotate-landscape) .plyr-history-sequence {
+    min-width: 38px !important;   /* as wide as the rotate button was, so the rest of the bar stays put */
 }
 
 /* M> (still classed .plyr-basket-quick - see the note further up) now shows

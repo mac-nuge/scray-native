@@ -2024,7 +2024,22 @@ document.addEventListener('focusout', (e) => {
 }, true);
 
 if (jumpSearchBtn) {
-    jumpSearchBtn.addEventListener("click", () => {
+    // With a term in the search, the menu's Add to search and Replace search say where the
+    // cursor goes: "end" after the term, "all" with the term selected, so typing replaces it
+    // (picker 15.192 / native 15.290). Without, each box does as it always has.
+    // focus() is called here, inside the tap, or iOS keeps its keyboard shut. The passes after
+    // it are because the pill and the boxes place the cursor themselves, up to 60ms later.
+    const wakeSearch = (box, how, usual) => {
+        box.focus(box.id === "filenameSearchBox" ? { preventScroll: true } : undefined);   // it has been scrolled to already
+        if (!how) { usual?.(); return; }
+        const place = () => {
+            try { box.setSelectionRange(how === "all" ? 0 : box.value.length, box.value.length); } catch (_) {}
+        };
+        place();
+        requestAnimationFrame(place);
+        setTimeout(place, 70);
+    };
+    const openSearch = (how) => {
         // ⚙️ FULLSCREEN FIRST (13.130). In FLS and MPFS the page is behind the
         // picture, so there is nothing to scroll to and the page's own search
         // pill is not where you can reach it - the pills bar has been moved into
@@ -2059,7 +2074,7 @@ if (jumpSearchBtn) {
             // only for a focus still inside the user gesture.
             const fsPill = document.getElementById("scraySearchPillInput");
             if (fsPill && fsPill.getClientRects().length) {
-                fsPill.focus();
+                wakeSearch(fsPill, how);
                 return;
             }
             // No pill on screen (bar empty, or an older layout): fall back to
@@ -2079,13 +2094,9 @@ if (jumpSearchBtn) {
             const panelSearchBox = document.getElementById("panelSearchBox");
             if (panelSearchBox) {
                 // ✅ CRITICAL: Focus immediately to preserve user gesture for iOS keyboard
-                panelSearchBox.focus();
+                // Then select text after a tiny delay (iOS needs focus to settle first)
+                wakeSearch(panelSearchBox, how, () => setTimeout(() => { panelSearchBox.select(); }, 50));
                 panelSearchBox.click();
-                
-                // ✅ Then select text after a tiny delay (iOS needs focus to settle first)
-                setTimeout(() => {
-                    panelSearchBox.select();
-                }, 50);
             }
             
             // ✅ Open panel if not already open
@@ -2119,7 +2130,7 @@ if (jumpSearchBtn) {
     // bar is display: none - fullscreen hides it - or there is no pill yet.
     const pillInput = document.getElementById("scraySearchPillInput");
     if (pillInput && pillInput.getClientRects().length) {
-        pillInput.focus();
+        wakeSearch(pillInput, how);
         return;
     }
 
@@ -2132,10 +2143,15 @@ if (jumpSearchBtn) {
         if (!isMobilePortrait && typeof scrollToSearchBox === 'function') {
             scrollToSearchBox(searchBox);
         }
-        searchBox.focus({ preventScroll: true });
-        setTimeout(() => { searchBox.select(); }, 50);
+        wakeSearch(searchBox, how, () => setTimeout(() => { searchBox.select(); }, 50));
     }
 }
+    };
+    // A tap opens the search; with a term already in it, the menu instead, with the two ways
+    // into the search on top (picker 15.192 / native 15.290).
+    jumpSearchBtn.addEventListener("click", () => {
+        if (searchTerm()) showClearMenu({ tapped: true });
+        else openSearch();
     });
 
     // ⚙️ Hold to clear (picker 13.158 / native 13.156). Since picker 15.169 /
@@ -2149,13 +2165,14 @@ if (jumpSearchBtn) {
         !!searchTerm() || !!window.scrayBasketOnly
         || !!(typeof window.scrayAnyFilterOn === "function" && window.scrayAnyFilterOn());
     // The three choices a hold offers, in a small menu above the button (and
-    // clear of the corner dock). A tap anywhere else closes it.
+    // clear of the corner dock). A tap with a term in the search adds the two
+    // pink ones over them. A tap anywhere else closes it.
     const emptySearchPill = () => {
         const pill = document.getElementById("scraySearchPillInput");
         if (pill) { pill.value = ""; pill.blur(); }
         return pill;
     };
-    const showClearMenu = () => {
+    const showClearMenu = ({ tapped = false } = {}) => {
         document.getElementById("scrayClearMenu")?.remove();
         const back = document.createElement("div");
         back.id = "scrayClearMenu";
@@ -2168,13 +2185,16 @@ if (jumpSearchBtn) {
         menu.style.cssText = "position:fixed;box-sizing:border-box;width:180px;display:flex;flex-direction:column;gap:6px;"
             + "padding:8px;background:#222;border:1px solid #555;border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,0.5);"
             + `left:${left}px;`
-            + (r.top > window.innerHeight / 2 ? `bottom:${window.innerHeight - r.top + 8}px;` : `top:${r.bottom + 8}px;`);
-        const choice = (label, colour, run) => {
+            + (r.top > window.innerHeight / 2
+                ? `bottom:${window.innerHeight - r.top + 8}px;max-height:${r.top - 16}px;`
+                : `top:${r.bottom + 8}px;max-height:${window.innerHeight - r.bottom - 16}px;`)
+            + "overflow-y:auto;";
+        const choice = (label, colour, run, ink = "#fff") => {
             const btn = document.createElement("button");
             btn.type = "button";
             btn.textContent = label;
-            btn.style.cssText = "width:100%;margin:0;padding:11px 8px;border:none;border-radius:6px;"
-                + `color:#fff;font-size:0.9rem;font-weight:600;background:${colour};`;
+            btn.style.cssText = "width:100%;flex:none;margin:0;padding:11px 8px;border:none;border-radius:6px;"
+                + `color:${ink};font-size:0.9rem;font-weight:600;background:${colour};`;
             btn.addEventListener("click", (e) => {
                 e.stopPropagation();
                 back.remove();
@@ -2183,6 +2203,12 @@ if (jumpSearchBtn) {
             menu.appendChild(btn);
         };
         const nudge = (pill) => pill?.dispatchEvent(new Event("blur"));   // shrinks an emptied pill
+        if (tapped) {
+            // The search pill's own pink, and the include tags' blue below.
+            const PINK = "hsl(330, 100%, 84%)";
+            choice("Add to search", PINK, () => openSearch("end"), "#333");
+            choice("Replace search", PINK, () => openSearch("all"), "#333");
+        }
         choice("Clear all", "#f94144", () => {
             const pill = emptySearchPill();
             // The Clear all pill's action: it clears the search boxes itself
@@ -2191,7 +2217,7 @@ if (jumpSearchBtn) {
             window.scrayClearAllFilters?.({ target: jumpSearchBtn });
             nudge(pill);
         });
-        choice("Clear tags only", "#555", () => window.scrayClearAllFilters?.(null, { tagsOnly: true }));
+        choice("Clear tags only", "#007bff", () => window.scrayClearAllFilters?.(null, { tagsOnly: true }));
         choice("Clear search only", "#555", () => {
             const pill = emptySearchPill();
             window.clearSearchPillFilter?.({ target: jumpSearchBtn });

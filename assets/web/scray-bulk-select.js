@@ -231,9 +231,12 @@
     all.forEach(v => selected.set(idOf(v), v));
     // Anything on screen the list array doesn't know about (it shouldn't
     // happen, but a half-finished render would otherwise look unselected).
-    containers().forEach(c => c.querySelectorAll('li.lc-row').forEach(li => {
+    // The main list ONLY (picker 15.190 / native 15.288): this went over every bulk
+    // list, so once the basket was one of them it ticked the whole basket too,
+    // and a Delete then took those files as well.
+    document.getElementById('taggedVideosContainer')?.querySelectorAll('li.lc-row').forEach(li => {
       if (li._scrayVideo && idOf(li._scrayVideo)) selected.set(idOf(li._scrayVideo), li._scrayVideo);
-    }));
+    });
     paintAll();
   }
 
@@ -527,7 +530,10 @@
     if (what === 'delete') {
       if (typeof window.showBulkDeleteModal !== 'function') { alert('Delete is not available here.'); return; }
       // Its own confirmation, its own progress, and it removes the rows.
-      await window.showBulkDeleteModal(videos);
+      // Ticks can also come from the basket, or from before a filter changed:
+      // it points those out (picker 15.190 / native 15.288).
+      const inList = new Set(listVideos().map(idOf));
+      await window.showBulkDeleteModal(videos, given ? {} : { outside: videos.filter(v => !inList.has(idOf(v))) });
       clearSelection();
     }
   }

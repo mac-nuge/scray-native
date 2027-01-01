@@ -3458,11 +3458,11 @@ function scrayMpfsRandomOrder() {
 }
 
 /** Play what a swipe went to. slot: the preload slot holding it, if one is (15.282) - its <video> becomes the player's. */
-function scrayMpfsNavPlay(entry, slot = null) {
+function scrayMpfsNavPlay(entry, slot = null, startAt = null) {
     mpfsNavExpectId = scrayMpfsNavId(entry.video);
     const opts = scrayIsMpfsNow() ? { mpfs: { slot } } : {};
     const tok = mpfsWaitTok;
-    Promise.resolve(window.inlineVideoPlayer?.play(entry.video, entry.ctx, entry.idx, null, opts))
+    Promise.resolve(window.inlineVideoPlayer?.play(entry.video, entry.ctx, entry.idx, startAt, opts))
         .catch(err => console.warn('[mpfs-nav] play failed:', err))
         // Playing, opened elsewhere (a picture, VLC) or failed: either way nothing is being waited for now.
         .then(() => {
@@ -12196,7 +12196,9 @@ const wasPlainFullscreenBeforeLoad = !manualRotationActive &&
 
 // ✅ Mask the exit/re-enter round trip so it isn't visible as a series of
 // steps - the screen holds still until the new video is up.
-if ((wasForcedLandscapeBeforeLoad || wasPlainFullscreenBeforeLoad) && !mpfsSwipe) {
+// native 15.285: after a delete (opts.stay) FLS isn't left either - fullscreen goes back on in the swap's own turn.
+const flsStay = !!(opts && opts.stay) && manualRotationActive && !!window.plyrPlayer?.fullscreen?.active;
+if ((wasForcedLandscapeBeforeLoad || wasPlainFullscreenBeforeLoad) && !mpfsSwipe && !flsStay) {
     window.beginFullscreenReload?.();
     if (wasPlainFullscreenBeforeLoad) window.scrayFsReloadPlain = true;
 }
@@ -13088,6 +13090,8 @@ scrayPrunePlyrListeners(window.plyrPlayer, scrayPrevPlyrParts);
 // screen (and the video once it starts buffering) stays the correct
 // rotated size instead of briefly shrinking back to normal.
 if (wasForcedLandscapeBeforeLoad && manualRotationActive) {
+    // native 15.285: and after a delete, fullscreen with it - nothing is painted in between, so no mask either.
+    if (flsStay && !window.plyrPlayer.fullscreen.active) window.plyrPlayer.fullscreen.enter();
     applyManualRotationStyles();
 }
 
@@ -13756,8 +13760,16 @@ window.playNextInCurrentList = playNextInCurrentList;
  * has gone through, scrayPlayAfterDelete plays that next video from the list as it now stands (the list has
  * shrunk by one, so the next one sits where the deleted one was). A list of one has nothing to
  * move on to, and the player is left alone. (TikTok mode's own "next" went with the mode in native 15.213.)
+ *
+ * native 15.285: it stays in MPFS or FLS. The delete used to press Stop to let go of the file, and Stop leaves
+ * fullscreen. It calls scrayReleaseForDelete now: with a next video known, that lets go of the file and nothing
+ * else. In MPFS the next one then goes in as a swipe's does (a preloaded one is instant); in FLS as X's does, but
+ * with fullscreen put back in the same turn. Neither mode comes off the screen, even for a moment. If the delete fails, the video comes back where it was.
  */
+let scrayDeletePlan = null;      // the snapshot of the delete under way
+let scrayDeleteHeld = null;      // { video, ctx, idx, at, surface } - what was let go of, still in its mode
 window.scrayDeleteSnapshot = function (video) {
+    scrayDeletePlan = null;
     const cur = window.currentPlayingVideo;
     const idOf = v => (v ? (v.oneDriveId ?? v.idFromAPI ?? null) : null);
     if (!video || !cur) return null;
@@ -13778,17 +13790,69 @@ window.scrayDeleteSnapshot = function (video) {
         }
     }
     if (!next || idOf(next) === idOf(video)) return null;
-    return { next, ctx, deletedId: idOf(video) };
+    scrayDeletePlan = { next, ctx, deletedId: idOf(video) };
+    return scrayDeletePlan;
 };
+
+/**
+ * The file being deleted is the one playing: let go of it. streaming: its copy has already gone from the box, so
+ * there is nothing to unload - it is only paused, and its last picture stays up until the next one is there.
+ * Out of fullscreen, or with no next video to go to, it is Stop, as it was.
+ */
+window.scrayReleaseForDelete = function (streaming) {
+    const plan = scrayDeletePlan, p = window.plyrPlayer;
+    const picture = plan && typeof window.scrayIsImageFile === 'function' && window.scrayIsImageFile(plan.next);
+    if (!plan || picture || pipMode || !p?.fullscreen?.active) { window.inlineVideoPlayer?.stop?.(); return; }
+    scrayDeleteHeld = { video: window.currentPlayingVideo, ctx: currentListContext, idx: currentVideoIndex,
+        at: p.currentTime || 0, surface: scrayPlayerSurface() };
+    window.scrayPlayRequestToken = (window.scrayPlayRequestToken || 0) + 1;     // one waiting out its preview gives way
+    // The card, unless the next one is already loaded (MPFS). Before the pause, so it doesn't bring the controls back.
+    if (!scrayIsMpfsNow()) { if (!streaming) { scrayShowPreviewTitle(plan.next); window.beginVideoLoadHold?.(); } }
+    else if (!streaming && !scrayMpfsPreReady(scrayMpfsPreSlotFor({ video: plan.next }))) { mpfsWaitTok++; scrayMpfsWaitBegin(plan.next); }
+    p.pause();
+    window.scrayTwoWay?.stop();
+    window.scrayTwoWay?.unwatch();
+    if (!streaming && p.media) {
+        while (p.media.firstChild) p.media.removeChild(p.media.firstChild);
+        p.media.removeAttribute('src');
+        p.media.load();
+    }
+    window.currentPlayingVideo = null;
+    window.scrayMarkPlayingRows?.();
+};
+
+/** The delete didn't go through (or was given up after that): what was let go of plays on from where it was. */
+window.scrayDeleteFailed = function () {
+    const h = scrayDeleteHeld;
+    scrayDeletePlan = scrayDeleteHeld = null;
+    if (h && !window.currentPlayingVideo) scrayPlayInMode(h.video, h.ctx, h.idx, h.at);
+};
+
+/** Play a video without leaving MPFS (as a swipe's, from its preload if there is one) or FLS. Out of them: as ever. */
+function scrayPlayInMode(video, ctx, idx, startAt = null) {
+    if (!scrayIsMpfsNow()) { window.inlineVideoPlayer.play(video, ctx, idx, startAt, { stay: true }); return; }
+    scrayMpfsSwapNow();
+    const sl = startAt > 0 ? null : scrayMpfsPreSlotFor({ video });
+    mpfsWaitTok++;
+    if (!scrayMpfsPreReady(sl) && !scrayOnlyVlcPlays(video)) scrayMpfsWaitBegin(video);
+    scrayMpfsNavPlay({ video, ctx, idx }, sl, startAt);
+}
 window.scrayPlayAfterDelete = function (snap) {
     if (!snap || !snap.next || !window.inlineVideoPlayer) return false;
     const idOf = v => (v ? (v.oneDriveId ?? v.idFromAPI ?? null) : null);
     const ctx = snap.ctx;
+    const held = scrayDeleteHeld;
+    scrayDeletePlan = scrayDeleteHeld = null;
+    // Another video was started while the delete ran: leave it be.
+    if (held && window.currentPlayingVideo) return false;
+    currentListContext = ctx;      // Stop clears it, and then the next one's place in the list couldn't be found
     const list = ctx !== null && Array.isArray(getVideoListByContext()) ? getVideoListByContext() : [];
     let at = list.findIndex(v => idOf(v) === idOf(snap.next));
     if (at < 0) { at = 0; }
     console.log(`[delete] the playing video is gone - playing the next one: ${snap.next.filename}`);
-    window.inlineVideoPlayer.play(snap.next, ctx, at);
+    // A file for VLC asks first. Turned down, there is nothing to go back to: stop.
+    if (held) scrayVlcHandOn = { close: () => window.inlineVideoPlayer.stop(), surface: held.surface, at: Date.now() };
+    scrayPlayInMode(snap.next, ctx, at);
     return true;
 };
 window.playPreviousInCurrentList = playPreviousInCurrentList;

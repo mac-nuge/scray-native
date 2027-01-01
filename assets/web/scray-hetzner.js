@@ -917,7 +917,8 @@
   async function forgetRow(v) {
     const id = v.oneDriveId;
     if (window.currentPlayingVideo?.oneDriveId === id && window.inlineVideoPlayer) {
-      try { window.inlineVideoPlayer.stop(); } catch {}
+      // native 15.285: in MPFS / FLS with a next video to go to, it stays in that mode (player.js).
+      try { if (window.scrayReleaseForDelete) window.scrayReleaseForDelete(true); else window.inlineVideoPlayer.stop(); } catch {}
     }
     await deleteVideoFromDB(id, { localOnly: true });
     try {

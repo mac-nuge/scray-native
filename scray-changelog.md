@@ -4,6 +4,19 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### native 15.285 — test: Delete keeps MPFS and FLS
+<!-- 2027-01-01T15:02Z -->
+- **Reported:** deleting the playing file plays the next one, which is fine, but always drops out of the mode it was in (FLS and MPFS). **Asked:** stay in the mode, preferably without leaving it and coming back.
+- **Why:** deleting a playing phone or Hetzner file pressed Stop first, to let go of the file, and Stop always closes fullscreen.
+- **Now:** when there is a next video to play, the player only pauses and lets go of the file. The next one goes in with the mode left on: in MPFS as a swipe's does, so it is instant if it was preloaded; in FLS fullscreen and the rotation go back on in the same step as the new video, so nothing else is ever painted and the black cover isn't needed. Controls tapped away stay away.
+- **If the delete fails,** the video carries on from where it was, still in its mode.
+- **If the next one is for VLC,** the prompt shows over the mode. Not now stops the player, as the file it was on is gone.
+- **Still leaves the mode:** when there is nothing to play next, or the next is a picture.
+- **Left alone:** X and > in FLS still go in behind the black cover. Picker unchanged: its delete never pressed Stop before the next play.
+- **Tested:** the real page in Chrome at phone size with made-up files, reading the mode on every frame: phone and Hetzner files in MPB, MPFS and FLS, a slow connection, a failed delete, a wmv next, and the last file in the list. The swipe and VLC prompt tests again. Not tried on a phone.
+- **Note:** web only, no IPA build needed.
+- **Files:** `assets/web/player.js`, `file-operations.js`, `scray-hetzner.js`, `VERSION`, `scray-changelog.md`.
+
 ### browse 15.819 · picker 15.188 · native 15.284 — test: Tab between Accept buttons
 <!-- 2026-12-31T19:47Z -->
 - **Asked:** wherever the Stash modal is, Tab should go through each result's Accept & submit, to accept quickly.

@@ -4,6 +4,17 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### picker 15.190 · native 15.288 — test: Select all leaves the basket alone
+<!-- 2027-01-01T19:08Z -->
+- **Reported:** in Native, a tag filter, Bulk, Select all and Delete also deleted a run of files that weren't in the list.
+- **Why:** Select all ends by ticking any row on screen the list doesn't know about. It did that in every list bulk select works in, and since picker 15.184 / native 15.277 that includes the basket, open or not. So it ticked the whole basket too: 19 files in the list and 58 in the basket made 77, and Delete took them all. Every other bulk action after Select all had the same problem.
+- **Now:** Select all ticks the main list only. Ticking basket lines by hand, and a basket folder's Select folder, work as before.
+- **Delete's box** now warns when some of the files aren't in the list on screen (ticked in the basket, or before a filter changed). It says how many, and lists them first, in bold with a ⚠️.
+- **Where deleted files go:** a library file deleted in Native goes to Explorer's 🗑 Box trash, or OneDrive's recycle bin. Picker's delete removes box files for good. A phone copy has no bin in either.
+- **Tested:** each app's real bulk select and Delete box in Chrome at phone size with made-up files, 19 in the list and 58 in the basket: 77 ticked before, 19 now, and the warning with one basket file added by hand. Not tried on a phone.
+- **Note:** web only, no IPA build needed.
+- **Files:** `scray-bulk-select.js`, `file-operations.js`, the version file and `scray-changelog.md` in each.
+
 ### native 15.287 — test: Swipe down for the last video
 <!-- 2027-01-01T18:54Z -->
 - **Asked:** in MPFS, swipe down brings back the last video as smoothly as swiping up brings the next. Except down the far left quarter of the screen, which still leaves MPFS.

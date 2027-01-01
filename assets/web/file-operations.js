@@ -6091,7 +6091,9 @@ window.scrayBgDeleteBusy = () => scrayBgDelete.running;
 * Loops the same deleteFile() the single X button uses, so local rows go to
 * ScrayBridge.deleteFile and OneDrive rows go to Graph, one at a time.
 */
-async function showBulkDeleteModal(videos) {
+/* opts.outside (picker 15.190 / native 15.288): the ones among them that aren't in the list on screen - ticked in
+* the basket, or before a filter changed. Mixed in with ones that are, they're counted in a warning and listed first. */
+async function showBulkDeleteModal(videos, opts = {}) {
    const targets = (videos || []).filter(Boolean);
    if (!targets.length) {
        alert("No files selected to delete");
@@ -6118,6 +6120,7 @@ async function showBulkDeleteModal(videos) {
    <div class="basket-json-modal-content">
            <h3>Delete ${targets.length} File${targets.length === 1 ? '' : 's'}</h3>
            <p class="file-operation-warning">${warningText}</p>
+           <p id="bulkDeleteOutside" hidden style="margin:8px 0;padding:8px;border:1px solid #f0ad4e;border-radius:6px;font-size:0.85rem;line-height:1.4;"></p>
            <div id="bulkDeleteList" style="max-height:180px;overflow-y:auto;text-align:left;margin:10px 0;padding:8px;background:rgba(0,0,0,0.25);border-radius:6px;font-size:0.75rem;line-height:1.5;"></div>
            <p id="bulkDeleteStatus" style="min-height:1.2em;margin:6px 0;font-size:0.8rem;opacity:0.85;"></p>
            <div class="file-operation-buttons">
@@ -6131,9 +6134,18 @@ async function showBulkDeleteModal(videos) {
    // textContent, not innerHTML - filenames are user data and routinely
    // contain characters that would break out of the markup.
    const listEl = modal.querySelector('#bulkDeleteList');
-   targets.forEach(v => {
+   const outside = new Set((opts.outside || []).filter(v => targets.includes(v)));
+   const mixed = outside.size > 0 && outside.size < targets.length;
+   if (mixed) {
+       const warnEl = modal.querySelector('#bulkDeleteOutside');
+       warnEl.textContent = `\u26a0\ufe0f ${outside.size} of these ${outside.size === 1 ? "isn't" : "aren't"} in the list on screen - ticked in the basket, or before the filter changed. Shown first below.`;
+       warnEl.hidden = false;
+   }
+   const shown = mixed ? [...targets.filter(v => outside.has(v)), ...targets.filter(v => !outside.has(v))] : targets;
+   shown.forEach(v => {
        const row = document.createElement('div');
-       row.textContent = (isLocalVideo(v) ? '📱 ' : '☁ ') + (v.filename || v.oneDriveId || '(unnamed)');
+       if (mixed && outside.has(v)) row.style.fontWeight = '700';
+       row.textContent = (mixed && outside.has(v) ? '\u26a0\ufe0f ' : '') + (isLocalVideo(v) ? '📱 ' : '☁ ') + (v.filename || v.oneDriveId || '(unnamed)');
        listEl.appendChild(row);
    });
 

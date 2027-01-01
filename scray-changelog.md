@@ -4,6 +4,14 @@ Entries for scray-native. `changelog.html` in scray-browse merges this file with
 
 ## Entries
 
+### picker 15.193 · native 15.292 — test: clear search only button pink
+<!-- 2027-01-01T21:56Z -->
+- **Asked:** the 🔍 menu's **Clear search only** in pink too, like Add to search and Replace search (picker 15.192 / native 15.290).
+- **Now:** pink in both menus, the tap's and the hold's. So pink is the search, blue the tags, red both.
+- **Tested:** both apps' real pages in headless Chrome: the colours in both menus, and every choice that was checked for 15.192 / 15.290 again. Not run on the phone.
+- **Note:** web-only, no IPA build needed.
+- **Files:** `ui.js`, `VERSION`, `scray-changelog.md` in both (native under `assets/web/`).
+
 ### native 15.291 — test: browser back to Native and close tab swapped
 <!-- 2027-01-01T21:54Z -->
 - **Asked:** in the in-app browser, swap the positions of ‹N (back to Native) and ✕ (close tab).

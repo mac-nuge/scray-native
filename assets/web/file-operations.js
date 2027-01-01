@@ -1169,6 +1169,8 @@ async function showDeleteModal(video, opts) {
                : `Successfully deleted: ${video.filename}`);
        } catch (err) {
            console.error('Delete failed:', err);
+           playedSnap = null;
+           try { window.scrayDeleteFailed?.(); } catch (e) { console.error('[delete] play on:', e); }
            alert(`Delete failed: ${err.message}`);
            confirmBtn.disabled = false;
            confirmBtn.textContent = everywhereOn() ? 'Delete everywhere' : 'Delete';
@@ -1362,7 +1364,8 @@ async function deleteLocalFile(video) {
 
    // Stop playback first - deleting a file the WebView is streaming stalls it
    if (window.currentPlayingVideo?.oneDriveId === relPath && window.inlineVideoPlayer) {
-       try { window.inlineVideoPlayer.stop(); } catch {}
+       // native 15.285: in MPFS / FLS with a next video to go to, it stays in that mode (player.js).
+       try { if (window.scrayReleaseForDelete) window.scrayReleaseForDelete(false); else window.inlineVideoPlayer.stop(); } catch {}
    }
 
    await ScrayBridge.deleteFile(relPath);

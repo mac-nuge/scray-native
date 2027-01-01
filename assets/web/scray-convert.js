@@ -279,7 +279,7 @@
         `</div>` +
 
         `<div class="scv-sec"><label class="scv-opt"><input type="checkbox" data-del${st.del ? ' checked' : ''}><span><b>Delete the original</b> once the MP4 is safely in place` +
-          `<small>From the box - permanent, the box has no recycle bin. Its score, notes and bookmarks carry over: the two are linked as variants first.</small></span></label></div>` +
+          `<small>To the box trash: it can be put back for 30 days. Its score, notes and bookmarks carry over: the two are linked as variants first.</small></span></label></div>` +
 
         `<div class="scv-btns">${btn(theme, 'cancel', 'Cancel', 'data-x')}${btn(theme, 'go', 'Convert', 'data-go' + (canGo() ? '' : ' disabled'))}</div>`;
       wire();

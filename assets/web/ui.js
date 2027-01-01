@@ -2203,9 +2203,8 @@ if (jumpSearchBtn) {
             menu.appendChild(btn);
         };
         const nudge = (pill) => pill?.dispatchEvent(new Event("blur"));   // shrinks an emptied pill
+        const PINK = "hsl(330, 100%, 84%)";   // the search pill's own: what's about the search. The tags' is the include tags' blue
         if (tapped) {
-            // The search pill's own pink, and the include tags' blue below.
-            const PINK = "hsl(330, 100%, 84%)";
             choice("Add to search", PINK, () => openSearch("end"), "#333");
             choice("Replace search", PINK, () => openSearch("all"), "#333");
         }
@@ -2218,11 +2217,11 @@ if (jumpSearchBtn) {
             nudge(pill);
         });
         choice("Clear tags only", "#007bff", () => window.scrayClearAllFilters?.(null, { tagsOnly: true }));
-        choice("Clear search only", "#555", () => {
+        choice("Clear search only", PINK, () => {
             const pill = emptySearchPill();
             window.clearSearchPillFilter?.({ target: jumpSearchBtn });
             nudge(pill);
-        });
+        }, "#333");
         // Only a press that STARTS outside closes it: letting go of the hold can
         // send its click here (the backdrop now covers the button).
         let pressedOutside = false;
